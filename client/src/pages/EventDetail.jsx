@@ -34,9 +34,24 @@ export default function EventDetail() {
         <div className="space-y-6">
           <section className="rounded-2xl border border-white/15 bg-white/10 p-6">
             <h2 className="text-xl font-bold">About this event</h2>
-            <p className="mt-2 whitespace-pre-line text-white/80">
-              {event.description || 'The organizers will share the description for this event soon. Registration is already open.'}
-            </p>
+            {event.description ? (
+              <div className="mt-3 space-y-1.5 text-white/80">
+                {event.description.split('\n').map((line, i) => {
+                  const trimmed = line.trim();
+                  if (!trimmed) return <div key={i} className="h-2" aria-hidden="true" />;
+                  const isBoldHeading = /[A-Z]/.test(trimmed) && trimmed === trimmed.toUpperCase() && !/^\d+\./.test(trimmed);
+                  return (
+                    <p key={i} className={isBoldHeading ? 'font-bold text-white tracking-wide' : ''}>
+                      {trimmed}
+                    </p>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-2 whitespace-pre-line text-white/80">
+                The organizers will share the description for this event soon. Registration is already open.
+              </p>
+            )}
           </section>
           <section className="rounded-2xl border border-white/15 bg-white/10 p-6">
             <h2 className="text-xl font-bold">Rules</h2>
