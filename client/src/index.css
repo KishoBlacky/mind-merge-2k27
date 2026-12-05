@@ -1,0 +1,43 @@
+@import '@fontsource/outfit/300.css';
+@import '@fontsource/outfit/400.css';
+@import '@fontsource/outfit/500.css';
+@import '@fontsource/outfit/600.css';
+@import '@fontsource/outfit/700.css';
+@import '@fontsource/outfit/800.css';
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+body { @apply bg-night font-sans text-white antialiased; }
+:focus-visible { outline: 3px solid #e6f04c; outline-offset: 2px; border-radius: 6px; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-primary { @apply bg-flame text-night hover:bg-flame-600 hover:-translate-y-0.5 active:translate-y-0; }
+  .btn-ghost { @apply border border-white/40 text-white hover:bg-white/10 hover:border-white; }
+  .btn-dark { @apply bg-royal text-white hover:bg-royal-700; }
+  .btn-outline-dark { @apply border border-slate-300 bg-white text-slate-800 hover:bg-slate-50; }
+  .btn-sm { @apply px-3.5 py-1.5 text-sm; }
+  .field { @apply w-full rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-white placeholder-white/50 transition focus:border-sky focus:bg-white/15 focus:outline-none; }
+  .field-error { @apply border-red-300 bg-red-500/10; }
+  .light-field { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 focus:border-royal focus:outline-none focus:ring-2 focus:ring-royal/20; }
+  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+}
+
+/* Hero background: slow drifting orbs. One quiet loop; disabled for reduced motion. */
+@keyframes drift-a { 0%,100% { transform: translate3d(0,0,0) scale(1); } 50% { transform: translate3d(5%, 8%, 0) scale(1.08); } }
+@keyframes drift-b { 0%,100% { transform: translate3d(0,0,0) scale(1); } 50% { transform: translate3d(-7%, -5%, 0) scale(1.12); } }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.orb-a { animation: drift-a 18s ease-in-out infinite; }
+.orb-b { animation: drift-b 22s ease-in-out infinite; }
+.ring-spin { animation: spin-slow 90s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .orb-a, .orb-b, .ring-spin { animation: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
