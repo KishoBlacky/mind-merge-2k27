@@ -40,8 +40,20 @@ export default function EventDetail() {
                   const trimmed = line.trim();
                   if (!trimmed) return <div key={i} className="h-2" aria-hidden="true" />;
                   const isBoldHeading = /[A-Z]/.test(trimmed) && trimmed === trimmed.toUpperCase() && !/^\d+\./.test(trimmed);
+                  let lineClass = '';
+                  if (isBoldHeading) {
+                    if (/IMPORTANT/i.test(trimmed)) {
+                      lineClass = 'font-bold tracking-wide text-sky';
+                    } else if (/JUDGING/i.test(trimmed)) {
+                      lineClass = 'font-bold tracking-wide text-lime';
+                    } else if (/ROCK THE STAGE|GIVE YOUR BEST/i.test(trimmed)) {
+                      lineClass = 'pt-1 font-extrabold tracking-wider bg-gradient-to-r from-flame via-[#fde047] to-flame bg-clip-text text-transparent';
+                    } else {
+                      lineClass = 'font-bold tracking-wide text-white';
+                    }
+                  }
                   return (
-                    <p key={i} className={isBoldHeading ? 'font-bold text-white tracking-wide' : ''}>
+                    <p key={i} className={lineClass}>
                       {trimmed}
                     </p>
                   );
