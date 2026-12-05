@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import Logo from './Logo';
 import { useData } from '../DataContext';
 
@@ -29,6 +30,30 @@ export default function Footer() {
           <Link className="hover:text-white" to="/contact">Contact</Link>
           <Link className="text-white/45 hover:text-white" to="/admin">Organizer sign in</Link>
         </nav>
+      </div>
+
+      <div className="mx-auto max-w-6xl px-4 pb-8 sm:px-6">
+        <div
+          aria-hidden="true"
+          className="mx-auto h-px w-full max-w-md bg-gradient-to-r from-transparent via-[#D6B36A]/50 to-transparent"
+        />
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 'some' }}
+          transition={{ duration: 0.55, ease: 'easeOut' }}
+          className="mt-5 flex flex-col items-center justify-center text-center select-none"
+        >
+          <span className="text-[10px] font-medium uppercase tracking-[0.3em] text-[#F4F0E8] sm:text-[11px]">
+            POWERED BY
+          </span>
+          <span
+            style={{ fontFamily: "'Cinzel', Georgia, 'Times New Roman', serif" }}
+            className="mt-1.5 bg-gradient-to-r from-[#C8A152] via-[#F2DCA8] to-[#D6B36A] bg-clip-text text-sm font-semibold uppercase tracking-[0.22em] text-transparent sm:text-base sm:tracking-[0.26em]"
+          >
+            KISHO TECHNOLOGIES
+          </span>
+        </motion.div>
       </div>
     </footer>
   );
