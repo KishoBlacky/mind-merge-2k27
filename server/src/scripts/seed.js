@@ -14,7 +14,18 @@ const { Event, AdminUser } = require('../models');
     // $setOnInsert: never overwrite rules/descriptions an admin has edited.
     const r = await Event.updateOne(
       { slug },
-      { $setOnInsert: { slug, name: e.name, category: e.category, order: i + 1, isActive: true, description: '', rules: [], coordinators: [] } },
+      {
+        $setOnInsert: {
+          slug,
+          name: e.name,
+          category: e.category,
+          order: i + 1,
+          isActive: true,
+          description: e.description || '',
+          rules: e.rules || [],
+          coordinators: e.coordinators || [],
+        },
+      },
       { upsert: true }
     );
     if (r.upsertedCount) created++;
