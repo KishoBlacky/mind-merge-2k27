@@ -16,6 +16,7 @@ const {
 } = require('../services/paymentService');
 const { logAdminAction } = require('../services/auditService');
 const certs = require('../services/certificateService');
+const { getReceiptPdfForPayment } = require('../services/receiptService');
 const { buildExport } = require('../services/exportService');
 
 const router = express.Router();
@@ -182,6 +183,29 @@ router.post(
     sch.objectId.parse(req.params.id);
     const result = await retryPaymentEmail(req.params.id, req.admin, req);
     res.json(result);
+  })
+);
+
+router.get(
+  '/payments/:id/receipt/download',
+  asyncHandler(async (req, res) => {
+    sch.objectId.parse(req.params.id);
+    const { payment, receipt, pdf } = await getReceiptPdfForPayment(req.params.id);
+    await logAdminAction({
+      admin: req.admin,
+      action: 'PAYMENT_RECEIPT_DOWNLOADED',
+      targetType: 'Payment',
+      targetId: payment.paymentId,
+      details: { receiptNumber: receipt.receiptNumber },
+      req,
+    });
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="MindMerge2K27-Receipt-${receipt.receiptNumber}.pdf"`,
+      'Content-Length': pdf.length,
+      'Cache-Control': 'private, no-store',
+    });
+    res.send(pdf);
   })
 );
 

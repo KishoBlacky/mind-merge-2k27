@@ -76,8 +76,24 @@ const registerSchema = z.object({
     .regex(/^[A-Za-z0-9]{6,30}$/, 'Enter the 6–30 character transaction or UTR number from your payment app.')
     .optional()
     .or(z.literal('').transform(() => undefined)),
+  paymentAmount: z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
+    z.number({ invalid_type_error: 'Invalid payment amount.' }).finite().positive().optional()
+  ),
+  merchantUpiId: z.string().trim().max(120).optional(),
+  registrationRef: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^MM27-[A-Z0-9]{8}$/)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
   // Honeypot: real users never see or fill this field.
   website: z.string().max(0).optional(),
+});
+
+const initiateUpiPaymentSchema = z.object({
+  level: z.enum(['UG', 'PG'], { errorMap: () => ({ message: 'Choose UG or PG.' }) }),
 });
 
 const paymentStatusLookupSchema = z.object({
@@ -192,6 +208,7 @@ const paymentListQuerySchema = z.object({
 module.exports = {
   objectId,
   registerSchema,
+  initiateUpiPaymentSchema,
   paymentStatusLookupSchema,
   loginSchema,
   forgotPasswordSchema,

@@ -4,11 +4,11 @@ const { env } = require('../config/env');
 const { getFees } = require('../config/fees');
 const { Event } = require('../models');
 const { asyncHandler, AppError } = require('../utils/helpers');
-const { registerSchema, paymentStatusLookupSchema } = require('../utils/schemas');
+const { registerSchema, initiateUpiPaymentSchema, paymentStatusLookupSchema } = require('../utils/schemas');
 const { registerLimiter, statusLookupLimiter } = require('../middleware/rateLimits');
 const { uploadScreenshotMiddleware } = require('../middleware/upload');
 const { register } = require('../services/registrationService');
-const { lookupStudentPaymentStatus } = require('../services/paymentService');
+const { buildUpiPaymentIntent, lookupStudentPaymentStatus } = require('../services/paymentService');
 
 const router = express.Router();
 
@@ -40,6 +40,7 @@ router.get('/config', (req, res) => {
     contacts: S.contacts,
     payment: {
       enabled: env.paymentEnabled,
+      currency: 'INR',
       upiId: env.upiConfigured ? env.upi.id : null,
       payeeName: env.upi.payeeName,
       qrImages: {
@@ -51,6 +52,16 @@ router.get('/config', (req, res) => {
     },
   });
 });
+
+router.post(
+  '/payment/initiate',
+  statusLookupLimiter,
+  asyncHandler(async (req, res) => {
+    const { level } = initiateUpiPaymentSchema.parse(req.body);
+    const intent = await buildUpiPaymentIntent(level);
+    res.json(intent);
+  })
+);
 
 router.get(
   '/events',

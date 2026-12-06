@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const PAYMENT_STATUSES = ['APPROVED', 'REJECTED', 'MANUAL REVIEW'];
+const PAYMENT_STATUSES = ['APPROVED', 'REJECTED', 'MANUAL REVIEW', 'PENDING_VERIFICATION'];
 const TRANSACTION_STATUSES = ['SUCCESS', 'FAILED', 'INVALID', 'UNVERIFIED', 'AMOUNT_MISMATCH'];
 
 const historyEntrySchema = new mongoose.Schema(
@@ -38,9 +38,17 @@ const paymentSchema = new mongoose.Schema(
     student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true, index: true },
     registrations: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Registration' }],
     registrationIds: [{ type: String, trim: true }],
+    eventNames: [{ type: String, trim: true }],
     category: { type: String, enum: ['UG', 'PG'], required: true, index: true },
     expectedAmount: { type: Number, required: true, min: 0 },
     amount: { type: Number, required: true, min: 0 },
+    merchantUpiId: { type: String, trim: true, default: '' },
+    paymentStatus: {
+      type: String,
+      enum: ['PENDING_VERIFICATION', 'APPROVED', 'REJECTED'],
+      default: 'PENDING_VERIFICATION',
+      index: true,
+    },
     submittedUtr: { type: String, trim: true, uppercase: true },
     transactionId: { type: String, trim: true, uppercase: true, sparse: true, unique: true },
     verifiedTransactionId: { type: String, trim: true, uppercase: true },
@@ -91,6 +99,22 @@ const paymentSchema = new mongoose.Schema(
       error: String,
       sentTypes: { type: [String], default: [] },
       history: { type: [emailLogEntrySchema], default: [] },
+    },
+    receipt: {
+      receiptNumber: { type: String, trim: true, uppercase: true, sparse: true, unique: true },
+      generatedAt: Date,
+      amount: { type: Number, min: 0 },
+      paymentMethod: { type: String, trim: true, default: 'UPI' },
+      paymentDate: Date,
+      registrationDate: Date,
+      studentName: { type: String, trim: true },
+      collegeName: { type: String, trim: true },
+      email: { type: String, trim: true, lowercase: true },
+      category: { type: String, enum: ['UG', 'PG'] },
+      eventNames: { type: [String], default: [] },
+      registrationIds: { type: [String], default: [] },
+      transactionId: { type: String, trim: true, uppercase: true },
+      paymentStatus: { type: String, trim: true, default: 'SUCCESSFUL' },
     },
   },
   { timestamps: true }

@@ -43,8 +43,8 @@ const env = {
     allowInsecure: bool(process.env.SMTP_ALLOW_INSECURE, false),
   },
   upi: {
-    id: process.env.UPI_ID || '',
-    payeeName: process.env.UPI_PAYEE_NAME || 'Nandha Business School',
+    id: process.env.UPI_ID || 'dharshanakumar18-1@okaxis',
+    payeeName: process.env.UPI_PAYEE_NAME || 'Mind Merge 2K27',
   },
   payment: {
     enabled: bool(process.env.PAYMENT_ENABLED, true),

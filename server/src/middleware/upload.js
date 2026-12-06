@@ -19,8 +19,8 @@ const uploadScreenshotMiddleware = multer({
     const mime = String(file.mimetype || '').toLowerCase();
     if (!ALLOWED_EXT.has(ext) || !ALLOWED_MIME.has(mime)) {
       return cb(
-        new AppError(400, 'Invalid file type. Only JPG, JPEG, and PNG payment screenshots are allowed.', {
-          errors: { screenshot: 'Only JPG, JPEG, and PNG images are allowed.' },
+        new AppError(400, 'Invalid file type. Only JPG, JPEG and PNG payment screenshots are allowed.', {
+          errors: { screenshot: 'Only JPG, JPEG and PNG images are allowed.' },
         })
       );
     }

@@ -38,66 +38,72 @@ const formatRegIds = (registrations = [], fallbackId = '') => {
   return ids.length ? ids.join(', ') : fallbackId || 'N/A';
 };
 
-/** EMAIL TEMPLATE 1 – APPROVED */
-function paymentApprovedEmail({ student, payment, registrations = [] }) {
-  const regIds = formatRegIds(registrations, payment?.registrationIds?.[0]);
-  const amount = payment?.verifiedTransactionAmount ?? payment?.expectedAmount ?? payment?.amount ?? student?.payment?.amount ?? 0;
-  const utr = payment?.verifiedTransactionId || payment?.transactionId || payment?.submittedUtr || student?.payment?.transactionRef || 'N/A';
-  const category = payment?.category || student?.level || 'UG';
-  const eventNames = registrations.map((r) => r.eventName).filter(Boolean).join(', ');
+/** EMAIL TEMPLATE 1 – APPROVED + RECEIPT ATTACHMENT */
+function paymentApprovedEmail({ student, payment, registrations = [], receipt = null }) {
+  const regIds = formatRegIds(registrations, receipt?.registrationIds?.[0] || payment?.registrationIds?.[0]);
+  const receiptNumber = receipt?.receiptNumber || payment?.receipt?.receiptNumber || '';
+  const amount = receipt?.amount ?? payment?.verifiedTransactionAmount ?? payment?.expectedAmount ?? payment?.amount ?? student?.payment?.amount ?? 0;
+  const utr = receipt?.transactionId || payment?.verifiedTransactionId || payment?.transactionId || payment?.submittedUtr || student?.payment?.transactionRef || 'N/A';
+  const category = receipt?.category || payment?.category || student?.level || 'UG';
+  const eventList = receipt?.eventNames?.length ? receipt.eventNames : registrations.map((r) => r.eventName).filter(Boolean);
+  const eventNames = eventList.join(', ') || 'Registered Event';
 
   const bodyHtml = `
-    <p style="margin:0 0 12px 0;">Dear Participant,</p>
+    <p style="margin:0 0 12px 0;">Dear ${h(student.name)},</p>
     <p style="margin:0 0 12px 0;font-size:18px;color:#047857;"><strong>Congratulations!</strong></p>
-    <p style="margin:0 0 16px 0;">Your payment has been successfully verified, and your registration for Mind Merge 2K27 has been approved.</p>
+    <p style="margin:0 0 12px 0;">Your registration for Mind Merge 2K27 – National Level Talent Fest has been successfully confirmed.</p>
+    <p style="margin:0 0 16px 0;">We have successfully verified your payment.</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.soft};border-radius:10px;margin:16px 0;border:1px solid ${C.line};">
       <tr><td style="padding:16px 18px;font-size:14px;line-height:1.8;">
         <div style="font-size:12px;font-weight:700;letter-spacing:.08em;color:${C.blue};margin-bottom:6px;">REGISTRATION DETAILS</div>
+        ${receiptNumber ? `<strong>Receipt Number:</strong> <span style="font-family:Consolas,Menlo,monospace;">${h(receiptNumber)}</span><br>` : ''}
         <strong>Registration ID:</strong> <span style="font-family:Consolas,Menlo,monospace;">${h(regIds)}</span><br>
         <strong>Participant Name:</strong> ${h(student.name)}<br>
-        <strong>Email Address:</strong> ${h(student.email)}<br>
         <strong>Category:</strong> ${h(category)}<br>
-        <strong>Payment Amount:</strong> ₹${h(String(amount))}<br>
-        <strong>Transaction ID:</strong> <span style="font-family:Consolas,Menlo,monospace;">${h(utr)}</span><br>
-        <strong>Payment Status:</strong> <strong style="color:#047857;">SUCCESS</strong><br>
-        <strong>Registration Status:</strong> <strong style="color:#047857;">APPROVED</strong>
-        ${eventNames ? `<br><strong>Events:</strong> ${h(eventNames)}` : ''}
+        <strong>Selected Events:</strong> ${h(eventNames)}<br>
+        <strong>Amount Paid:</strong> ₹${h(String(amount))}<br>
+        <strong>Transaction ID / UTR:</strong> <span style="font-family:Consolas,Menlo,monospace;">${h(utr)}</span><br>
+        <strong>Payment Status:</strong> <strong style="color:#047857;">SUCCESSFUL (APPROVED)</strong>
       </td></tr>
     </table>
-    <p style="margin:0 0 12px 0;">Thank you for registering for Mind Merge 2K27.</p>
-    <p style="margin:0 0 12px 0;">We look forward to welcoming you!</p>
-    <p style="margin:0 0 12px 0;">Regards,<br><strong>Mind Merge 2K27 Organizing Team.</strong></p>`;
+    <p style="margin:0 0 12px 0;">Your official payment receipt is attached to this email as a PDF document.</p>
+    <p style="margin:0 0 12px 0;">Please keep this receipt for future reference.</p>
+    <p style="margin:0 0 12px 0;">We look forward to welcoming you to Mind Merge 2K27!</p>
+    <p style="margin:0 0 12px 0;">Regards,<br><strong>Mind Merge 2K27 Organizing Team</strong><br>Nandha Business School</p>`;
 
   const text = [
-    'Dear Participant,',
+    `Dear ${student.name},`,
     '',
     'Congratulations!',
     '',
-    'Your payment has been successfully verified, and your registration for Mind Merge 2K27 has been approved.',
+    'Your registration for Mind Merge 2K27 – National Level Talent Fest has been successfully confirmed.',
     '',
-    'REGISTRATION DETAILS',
+    'We have successfully verified your payment.',
     '',
-    `Registration ID: ${regIds}`,
-    `Participant Name: ${student.name}`,
-    `Email Address: ${student.email}`,
-    `Category: ${category}`,
-    `Payment Amount: ₹${amount}`,
-    `Transaction ID: ${utr}`,
-    'Payment Status: SUCCESS',
-    'Registration Status: APPROVED',
-    ...(eventNames ? [`Events: ${eventNames}`] : []),
+    'Registration Details:',
+    ...(receiptNumber ? [`- Receipt Number: ${receiptNumber}`] : []),
+    `- Registration ID: ${regIds}`,
+    `- Participant Name: ${student.name}`,
+    `- Category: ${category}`,
+    `- Selected Events: ${eventNames}`,
+    `- Amount Paid: ₹${amount}`,
+    `- Transaction ID / UTR: ${utr}`,
+    '- Payment Status: SUCCESSFUL (APPROVED)',
     '',
-    'Thank you for registering for Mind Merge 2K27.',
+    'Your official payment receipt is attached to this email as a PDF document.',
     '',
-    'We look forward to welcoming you!',
+    'Please keep this receipt for future reference.',
+    '',
+    'We look forward to welcoming you to Mind Merge 2K27!',
     '',
     'Regards,',
-    'Mind Merge 2K27 Organizing Team.',
+    'Mind Merge 2K27 Organizing Team',
+    'Nandha Business School',
   ].join('\n');
 
   return {
-    subject: 'Mind Merge 2K27 – Registration Successfully Confirmed!',
-    html: layout({ preheader: 'Your payment is verified and your Mind Merge 2K27 registration is APPROVED.', title: 'Registration Confirmed', bodyHtml }),
+    subject: 'Mind Merge 2K27 | Registration Confirmed – Payment Receipt',
+    html: layout({ preheader: 'Your Mind Merge 2K27 registration is confirmed. Official PDF payment receipt attached.', title: 'Registration Confirmed – Payment Receipt', bodyHtml }),
     text,
   };
 }

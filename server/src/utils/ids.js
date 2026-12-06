@@ -13,6 +13,7 @@ function randomCode(length = 8) {
 const newRegistrationId = () => `MM27-${randomCode(8)}`;
 const newCertificateId = () => `MM27-CERT-${randomCode(10)}`;
 const newPaymentId = () => `PAY-${randomCode(8)}`;
+const newReceiptNumber = () => `MM27-RCP-${randomCode(8)}`;
 const newAdminId = () => `ADM-${randomCode(6)}`;
 
-module.exports = { randomCode, newRegistrationId, newCertificateId, newPaymentId, newAdminId };
+module.exports = { randomCode, newRegistrationId, newCertificateId, newPaymentId, newReceiptNumber, newAdminId };

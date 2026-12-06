@@ -219,7 +219,13 @@ export default function Payments() {
                       <p className="text-[11px] text-slate-500">Verified: {inr(p.verifiedTransactionAmount)}</p>
                     )}
                   </td>
-                  <td className="p-3 font-mono text-xs font-semibold text-royal">{p.submittedUtr || p.transactionId || '—'}</td>
+                  <td className="p-3 font-mono text-xs font-semibold text-royal">{p.submittedUtr || p.transactionId || '—'}
+                    {p.receipt?.receiptNumber && (
+                      <p className="mt-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+                        Receipt: {p.receipt.receiptNumber}
+                      </p>
+                    )}
+                  </td>
                   <td className="p-3">
                     {p.hasScreenshot ? (
                       <button
@@ -287,6 +293,16 @@ export default function Payments() {
                           Manual Review
                         </button>
                       )}
+                      {p.status === 'APPROVED' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => admin.downloadReceipt(p.id).catch((e) => toast(e.message, 'error'))}
+                          className="btn btn-outline-dark btn-sm !px-2.5 !py-1"
+                        >
+                          Receipt PDF
+                        </button>
+                      )}
                       {emailState === 'failed' && (
                         <button
                           type="button"
@@ -294,7 +310,7 @@ export default function Payments() {
                           onClick={() => retryEmail(p)}
                           className="btn btn-sm !px-2.5 !py-1 bg-amber-500 text-night hover:bg-amber-600"
                         >
-                          Retry Email
+                          {p.status === 'APPROVED' ? 'Resend Receipt' : 'Retry Email'}
                         </button>
                       )}
                     </div>

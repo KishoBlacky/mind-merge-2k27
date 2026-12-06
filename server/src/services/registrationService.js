@@ -5,13 +5,22 @@ const { AppError, isDuplicateKey } = require('../utils/helpers');
 const { newRegistrationId, newPaymentId } = require('../utils/ids');
 const { saveScreenshotFile, removeScreenshotFile } = require('../middleware/upload');
 const { verifyPaymentSubmission } = require('./paymentVerificationEngine');
-const { dispatchPaymentEmail, toCanonicalPaymentStatus, toStudentVisibleStatus } = require('./paymentService');
+const { ensureReceiptForApprovedPayment } = require('./receiptService');
+const {
+  dispatchPaymentEmail,
+  toCanonicalPaymentStatus,
+  toStudentVisibleStatus,
+  toPaymentState,
+} = require('./paymentService');
 
-async function createRegistrationDoc(studentId, eventId, registrationStatus) {
+async function createRegistrationDoc(studentId, eventId, registrationStatus, preferredId = null) {
+  let nextId = preferredId;
   for (let attempt = 0; attempt < 5; attempt++) {
+    const registrationId = nextId || newRegistrationId();
+    nextId = null;
     try {
       return await Registration.create({
-        registrationId: newRegistrationId(),
+        registrationId,
         student: studentId,
         event: eventId,
         registrationStatus,
@@ -118,6 +127,14 @@ async function register(input, file = null) {
 
   const fees = getFees();
   const feeAmount = fees.online[input.level];
+  const merchantUpiId = env.upiConfigured ? env.upi.id : '';
+
+  if (input.paymentAmount !== undefined && Number(input.paymentAmount) !== feeAmount) {
+    throw new AppError(400, `Payment amount mismatch. ${input.level} registration fee is ₹${feeAmount}.`);
+  }
+  if (input.merchantUpiId && merchantUpiId && input.merchantUpiId.toLowerCase() !== merchantUpiId.toLowerCase()) {
+    throw new AppError(400, 'Invalid merchant UPI ID submitted.');
+  }
 
   let savedScreenshot = null;
   if (!existing && file) {
@@ -161,7 +178,9 @@ async function register(input, file = null) {
           amount: feeAmount,
           expectedAmount: feeAmount,
           verifiedAmount: verification?.verifiedTransactionAmount,
+          merchantUpiId,
           status: initialDecision,
+          paymentStatus: toPaymentState(initialDecision),
           transactionStatus: verification?.transactionStatus || 'UNVERIFIED',
           verificationSource: verification?.verificationSource || 'MANUAL_REVIEW_REQUIRED',
           transactionRef: input.transactionRef,
@@ -176,8 +195,10 @@ async function register(input, file = null) {
       createdStudent = true;
     }
 
-    for (const ev of events) {
-      const reg = await createRegistrationDoc(student._id, ev._id, initialDecision);
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      const preferredId = i === 0 && input.registrationRef ? input.registrationRef : null;
+      const reg = await createRegistrationDoc(student._id, ev._id, initialDecision, preferredId);
       createdRegs.push(reg);
       await ParticipationStatus.create({
         registration: reg._id,
@@ -200,9 +221,12 @@ async function register(input, file = null) {
         student: student._id,
         registrations: createdRegs.map((r) => r._id),
         registrationIds: createdRegs.map((r) => r.registrationId),
+        eventNames: events.map((e) => e.name),
         category: student.level,
         expectedAmount: feeAmount,
         amount: feeAmount,
+        merchantUpiId,
+        paymentStatus: toPaymentState(initialDecision),
         submittedUtr: input.transactionRef,
         transactionId: input.transactionRef,
         verifiedTransactionId: verification?.verifiedTransactionId,
@@ -232,6 +256,7 @@ async function register(input, file = null) {
           $addToSet: {
             registrations: { $each: createdRegs.map((r) => r._id) },
             registrationIds: { $each: createdRegs.map((r) => r.registrationId) },
+            eventNames: { $each: events.map((e) => e.name) },
           },
         }
       );
@@ -266,6 +291,8 @@ async function register(input, file = null) {
     paymentId: createdPayment?.paymentId || student.payment?.paymentId || null,
     amount: feeAmount,
     expectedAmount: feeAmount,
+    merchantUpiId: createdPayment?.merchantUpiId || student.payment?.merchantUpiId || merchantUpiId,
+    paymentStatus: createdPayment?.paymentStatus || student.payment?.paymentStatus || toPaymentState(canonicalStatus),
     status: visibleStatus,
     statusLabel: visibleStatus === 'RECEIVED' ? 'Payment Details Received' : visibleStatus,
     transactionId: createdPayment?.submittedUtr || createdPayment?.transactionId || student.payment.transactionRef || null,
@@ -273,8 +300,13 @@ async function register(input, file = null) {
     submittedAt: createdPayment?.submittedAt || student.payment.submittedAt || now,
   };
 
+  let receiptNumber = createdPayment?.receipt?.receiptNumber || student.payment?.receiptNumber || null;
   let emailDone = Promise.resolve({ sent: false, skipped: true });
   if (createdStudent && createdPayment) {
+    if (canonicalStatus === 'APPROVED') {
+      const generated = await ensureReceiptForApprovedPayment(createdPayment._id);
+      receiptNumber = generated.receipt.receiptNumber;
+    }
     emailDone = dispatchPaymentEmail(
       createdPayment,
       student,
@@ -283,6 +315,7 @@ async function register(input, file = null) {
       { verificationResult: verification }
     );
   }
+  paymentSummary.receiptNumber = canonicalStatus === 'APPROVED' ? receiptNumber : null;
 
   let message = 'Registration submitted.';
   if (env.paymentEnabled) {

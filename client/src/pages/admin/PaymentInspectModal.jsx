@@ -182,6 +182,12 @@ export default function PaymentInspectModal({ payment, student, registrations = 
               <h3 className="font-bold text-slate-800">Payment &amp; verification details</h3>
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
                 <dt className="text-slate-500">Category &amp; Expected Fee</dt><dd className="font-bold">{payment.category || student?.level} · {inr(payment.expectedAmount ?? payment.amount)}</dd>
+                {payment.merchantUpiId && (
+                  <>
+                    <dt className="text-slate-500">Merchant UPI ID</dt>
+                    <dd className="font-mono text-xs font-semibold text-slate-800">{payment.merchantUpiId}</dd>
+                  </>
+                )}
                 <dt className="text-slate-500">Submitted UTR</dt><dd className="font-mono font-bold text-royal">{payment.submittedUtr || payment.transactionId || '—'}</dd>
                 <dt className="text-slate-500">Transaction Status</dt><dd className="font-semibold">{payment.transactionStatus || 'UNVERIFIED'}</dd>
                 <dt className="text-slate-500">Verification Source</dt><dd className="font-mono text-xs">{payment.verificationSource || 'MANUAL_REVIEW_REQUIRED'}</dd>
@@ -217,13 +223,43 @@ export default function PaymentInspectModal({ payment, student, registrations = 
               )}
             </div>
 
+            {payment.status === 'APPROVED' && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-bold text-emerald-950">Official payment receipt</h3>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => admin.downloadReceipt(payment.id).catch((e) => toast(e.message, 'error'))}
+                    className="btn btn-sm bg-emerald-600 text-white hover:bg-emerald-700"
+                  >
+                    Download PDF Receipt
+                  </button>
+                </div>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+                  <dt className="text-slate-600">Receipt Number</dt>
+                  <dd className="font-mono font-bold text-slate-900">{payment.receipt?.receiptNumber || 'Generated on download'}</dd>
+                  <dt className="text-slate-600">Amount Paid</dt>
+                  <dd className="font-bold text-slate-900">{inr(payment.receipt?.amount ?? payment.verifiedTransactionAmount ?? payment.amount)}</dd>
+                  <dt className="text-slate-600">Transaction ID / UTR</dt>
+                  <dd className="font-mono font-semibold text-royal">{payment.receipt?.transactionId || payment.submittedUtr || payment.transactionId || '—'}</dd>
+                  {payment.receipt?.generatedAt && (
+                    <>
+                      <dt className="text-slate-600">Generated at</dt>
+                      <dd>{fmtDate(payment.receipt.generatedAt)}</dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+            )}
+
             {emailInfo && (
               <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-bold text-slate-800">Email notification status</h3>
                   {emailInfo.status === 'failed' && (
                     <button type="button" disabled={busy} onClick={handleRetryEmail} className="btn btn-sm bg-amber-500 text-night hover:bg-amber-600">
-                      {busy ? 'Sending…' : 'Retry Email'}
+                      {busy ? 'Sending…' : payment.status === 'APPROVED' ? 'Resend Receipt Email' : 'Retry Email'}
                     </button>
                   )}
                 </div>

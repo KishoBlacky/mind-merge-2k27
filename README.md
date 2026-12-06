@@ -3,7 +3,7 @@
 National Level Talent Fest for UG and PG students, Nandha Business School, Nandha Engineering College (Autonomous), Erode.
 Thursday, 21 January 2027, Placement Auditorium, registration from 09:30 AM.
 
-Online registration, admin dashboard, and automatic certificate PDFs emailed only after an admin marks a student **Completed**.
+Online registration, admin dashboard and automatic certificate PDFs emailed only after an admin marks a student **Completed**.
 
 ```
 mind-merge-2k27/
@@ -55,7 +55,7 @@ npm run dev                 # http://localhost:5173  (proxies /api to port 5000)
 
 Admin sign in: `http://localhost:5173/admin` with the `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `server/.env`. Change the password under Admin → Account.
 
-If you are locked out, open a terminal in `server` and run `npm run reset-admin -- existing-email@example.com`. To correct the account email at the same time, add the new address: `npm run reset-admin -- existing-email@example.com new-email@example.com`. Enter the new password twice when prompted; input is hidden. The password must be at least 10 characters and include an uppercase letter, a lowercase letter, and a number. This updates the existing account and clears its login lockout.
+If you are locked out, open a terminal in `server` and run `npm run reset-admin -- existing-email@example.com`. To correct the account email at the same time, add the new address: `npm run reset-admin -- existing-email@example.com new-email@example.com`. Enter the new password twice when prompted; input is hidden. The password must be at least 10 characters and include an uppercase letter, a lowercase letter and a number. This updates the existing account and clears its login lockout.
 
 ### Setting up `server/.env`
 
@@ -77,7 +77,7 @@ If SMTP is not configured the app still works, but every email is recorded as **
 
 ## How the workflow runs
 
-1. Student registers (`/register`). The server validates, stores the student, creates one registration per event, each with a unique ID like `MM27-7K3Q9XZA`, and emails a confirmation.
+1. Student registers (`/register`). The server validates, stores the student, creates one registration per event, each with a unique ID like `MM27-7K3Q9XZA` and emails a confirmation.
 2. Duplicates are blocked: same student + same event, same email with a different roll number, same roll number + college with a different email, or a reused payment reference.
 3. Admin signs in and sets participation: Registered, Attended, Completed, Not completed.
 4. Setting **Completed** automatically generates the certificate (unique ID `MM27-CERT-XXXXXXXXXX`), renders the PDF, emails it as an attachment and records the delivery status.
@@ -97,7 +97,7 @@ If SMTP is not configured the app still works, but every email is recorded as **
 
 ## Security
 
-- Input validated with Zod on the server, and mirrored in the browser.
+- Input validated with Zod on the server and mirrored in the browser.
 - Admin passwords hashed with bcrypt (cost 12); JWT sessions (12h); account locks for 15 minutes after 5 wrong passwords; login rate limit; constant-time response for unknown emails.
 - Every `/api/admin/*` route needs a valid token; event editing needs the superadmin role.
 - Helmet headers, strict CORS allow-list, 20 KB body limit, global + registration rate limits, honeypot field against bots.
@@ -138,4 +138,4 @@ Register a test student with your own email, sign in to `/admin`, mark it Comple
 
 - **Overview**: totals, pending/completed, certificates generated/emailed/failed, payment counts, event-wise bars, exports.
 - **Registrations**: search by name, roll number or email; filter by college, event, participation, payment, certificate; change participation per row or in bulk; verify payment; Generate/Resend/Download certificate; export Excel/CSV of the current filter; event-wise workbook with one sheet per event.
-- **Events**: see counts, download an event's list, and (superadmin) add or edit events, rules, descriptions, coordinators, or close an event.
+- **Events**: see counts, download an event's list and (superadmin) add or edit events, rules, descriptions, coordinators, or close an event.

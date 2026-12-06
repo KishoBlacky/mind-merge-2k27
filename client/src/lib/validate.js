@@ -5,7 +5,7 @@ export function validateScreenshotFile(file, maxUploadMb = 5) {
   if (!file) return 'Upload your payment screenshot (JPG, JPEG, or PNG).';
   const mime = String(file.type || '').toLowerCase();
   if ((mime && !ALLOWED_MIME.has(mime)) || !ALLOWED_EXT_RE.test(file.name || '')) {
-    return 'Only JPG, JPEG, and PNG images are allowed.';
+    return 'Only JPG, JPEG and PNG images are allowed.';
   }
   if (file.size > maxUploadMb * 1024 * 1024) {
     return `Screenshot must be ${maxUploadMb} MB or smaller.`;

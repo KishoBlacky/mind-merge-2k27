@@ -1,5 +1,5 @@
 /**
- * End-to-end automated payment verification, manual review, webhook, email reliability, and admin workflow tests.
+ * End-to-end automated payment verification, manual review, webhook, email reliability and admin workflow tests.
  * Covers all 12 scenarios in the specification against real Express + Mongoose + local HTTP verifier + local SMTP server.
  */
 const os = require('os');
@@ -216,6 +216,7 @@ test('TEST 1 & TEST 2: UG ₹100 and PG ₹150 verified SUCCESS -> APPROVED + Ap
   assert.equal(rUg.status, 201, JSON.stringify(rUg.body));
   assert.equal(rUg.body.payment.status, 'APPROVED');
   assert.equal(rUg.body.payment.amount, 100);
+  assert.match(rUg.body.payment.receiptNumber, /^MM27-RCP-[A-Z0-9]{8}$/);
 
   const rPg = await api('/public/registrations', {
     method: 'POST',
@@ -228,16 +229,26 @@ test('TEST 1 & TEST 2: UG ₹100 and PG ₹150 verified SUCCESS -> APPROVED + Ap
   assert.equal(rPg.status, 201, JSON.stringify(rPg.body));
   assert.equal(rPg.body.payment.status, 'APPROVED');
   assert.equal(rPg.body.payment.amount, 150);
+  assert.match(rPg.body.payment.receiptNumber, /^MM27-RCP-[A-Z0-9]{8}$/);
+  assert.notEqual(rUg.body.payment.receiptNumber, rPg.body.payment.receiptNumber);
 
   const mails = inbox.slice(beforeMail);
   const ugMail = mails.find((m) => m.to.value[0].address === 'student1@example.com');
   const pgMail = mails.find((m) => m.to.value[0].address === 'student2@example.com');
-  assert.equal(ugMail.subject, 'Mind Merge 2K27 – Registration Successfully Confirmed!');
-  assert.match(ugMail.text, /Payment Status: SUCCESS/);
-  assert.match(ugMail.text, /Registration Status: APPROVED/);
-  assert.match(ugMail.text, /Payment Amount: ₹100/);
-  assert.equal(pgMail.subject, 'Mind Merge 2K27 – Registration Successfully Confirmed!');
-  assert.match(pgMail.text, /Payment Amount: ₹150/);
+  assert.equal(ugMail.subject, 'Mind Merge 2K27 | Registration Confirmed – Payment Receipt');
+  assert.match(ugMail.text, /Payment Status: SUCCESSFUL \(APPROVED\)/);
+  assert.match(ugMail.text, /Amount Paid: ₹100/);
+  assert.match(ugMail.text, new RegExp(rUg.body.payment.receiptNumber));
+  const ugPdfAtt = ugMail.attachments.find((a) => a.contentType === 'application/pdf');
+  assert.ok(ugPdfAtt, 'UG confirmation email must include PDF receipt attachment');
+  assert.equal(ugPdfAtt.content.subarray(0, 5).toString('utf8'), '%PDF-');
+
+  assert.equal(pgMail.subject, 'Mind Merge 2K27 | Registration Confirmed – Payment Receipt');
+  assert.match(pgMail.text, /Amount Paid: ₹150/);
+  assert.match(pgMail.text, new RegExp(rPg.body.payment.receiptNumber));
+  const pgPdfAtt = pgMail.attachments.find((a) => a.contentType === 'application/pdf');
+  assert.ok(pgPdfAtt, 'PG confirmation email must include PDF receipt attachment');
+  assert.equal(pgPdfAtt.content.subarray(0, 5).toString('utf8'), '%PDF-');
 
   const statusRes = await api('/public/payment-status', {
     method: 'POST',
@@ -245,6 +256,7 @@ test('TEST 1 & TEST 2: UG ₹100 and PG ₹150 verified SUCCESS -> APPROVED + Ap
   });
   assert.equal(statusRes.status, 200);
   assert.equal(statusRes.body.payment.status, 'APPROVED');
+  assert.equal(statusRes.body.payment.receiptNumber, rUg.body.payment.receiptNumber);
 });
 
 test('TEST 3 & TEST 4: Amount mismatch (UG ₹150 / PG ₹100) -> REJECTED + Incorrect Amount Email', async () => {
@@ -409,14 +421,31 @@ test('TEST 10 & TEST 11: Admin approves & rejects MANUAL REVIEW payments + Email
   const shotRes = await api(`/admin/payments/${manualPaymentA}/screenshot`, { token: adminToken, raw: true });
   assert.equal(shotRes.status, 200);
 
-  // TEST 10: Admin approves
+  // TEST 10: Admin approves -> generates unique receipt, sends email with PDF attachment, enables admin PDF download
+  const unapprovedPdf = await api(`/admin/payments/${manualPaymentA}/receipt/download`, { token: adminToken, raw: true });
+  assert.equal(unapprovedPdf.status, 409);
+
   const beforeApprove = inbox.length;
   const appRes = await api(`/admin/payments/${manualPaymentA}/approve`, { method: 'POST', token: adminToken });
   assert.equal(appRes.status, 200);
   assert.equal(appRes.body.payment.status, 'APPROVED');
   assert.ok(appRes.body.payment.approvedAt);
+  const recNum = appRes.body.payment.receipt?.receiptNumber;
+  assert.match(recNum, /^MM27-RCP-[A-Z0-9]{8}$/);
+
   const appMail = inbox.slice(beforeApprove).find((m) => m.to.value[0].address === 'student11@example.com');
-  assert.equal(appMail.subject, 'Mind Merge 2K27 – Registration Successfully Confirmed!');
+  assert.equal(appMail.subject, 'Mind Merge 2K27 | Registration Confirmed – Payment Receipt');
+  const pdfAtt = appMail.attachments.find((a) => a.contentType === 'application/pdf');
+  assert.ok(pdfAtt, 'Admin approval email must attach PDF receipt');
+  assert.equal(pdfAtt.content.subarray(0, 5).toString('utf8'), '%PDF-');
+
+  const pdfRes = await api(`/admin/payments/${manualPaymentA}/receipt/download`, { token: adminToken, raw: true });
+  assert.equal(pdfRes.status, 200);
+  assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+  const { ensureReceiptForApprovedPayment } = require('../src/services/receiptService');
+  const repeat = await ensureReceiptForApprovedPayment(manualPaymentA);
+  assert.equal(repeat.created, false);
+  assert.equal(repeat.receipt.receiptNumber, recNum);
 
   // Duplicate approval blocked
   assert.equal((await api(`/admin/payments/${manualPaymentA}/approve`, { method: 'POST', token: adminToken })).status, 409);
@@ -454,15 +483,17 @@ test('TEST 12: Email failure keeps decision intact and admin retry succeeds', as
   assert.equal(r.status, 201);
   const pid = r.body.payment.id;
 
-  // Simulate SMTP outage during admin approval
+  // Simulate SMTP outage during admin approval -> receipt must still be retained!
   smtpShouldFail = true;
   const appRes = await api(`/admin/payments/${pid}/approve`, { method: 'POST', token: adminToken });
   assert.equal(appRes.status, 200);
   assert.equal(appRes.body.payment.status, 'APPROVED', 'Approval must remain intact even if email fails');
   assert.equal(appRes.body.payment.emailNotification.status, 'failed');
   assert.equal(appRes.body.email.sent, false);
+  const retainedReceipt = appRes.body.payment.receipt?.receiptNumber;
+  assert.match(retainedReceipt, /^MM27-RCP-[A-Z0-9]{8}$/);
 
-  // Restore SMTP and retry via admin endpoint
+  // Restore SMTP and retry via admin endpoint -> uses retained receipt + attaches PDF
   smtpShouldFail = false;
   const beforeRetry = inbox.length;
   const retryRes = await api(`/admin/payments/${pid}/retry-email`, { method: 'POST', token: adminToken });
@@ -470,9 +501,13 @@ test('TEST 12: Email failure keeps decision intact and admin retry succeeds', as
   assert.equal(retryRes.body.email.sent, true);
   assert.equal(retryRes.body.payment.emailNotification.status, 'sent');
   assert.equal(retryRes.body.payment.emailNotification.retryCount, 1);
+  assert.equal(retryRes.body.payment.receipt.receiptNumber, retainedReceipt);
 
   const retryMail = inbox.slice(beforeRetry).find((m) => m.to.value[0].address === 'student13@example.com');
-  assert.equal(retryMail.subject, 'Mind Merge 2K27 – Registration Successfully Confirmed!');
+  assert.equal(retryMail.subject, 'Mind Merge 2K27 | Registration Confirmed – Payment Receipt');
+  const retryAtt = retryMail.attachments.find((a) => a.contentType === 'application/pdf');
+  assert.ok(retryAtt, 'Resent receipt email must include PDF attachment');
+  assert.equal(retryAtt.content.subarray(0, 5).toString('utf8'), '%PDF-');
 
   // Second retry when already sent does not send duplicate email
   const beforeDupRetry = inbox.length;
@@ -482,7 +517,7 @@ test('TEST 12: Email failure keeps decision intact and admin retry succeeds', as
   assert.equal(inbox.length, beforeDupRetry);
 });
 
-test('Signed webhook verification, stats, filters, and public privacy', async () => {
+test('Signed webhook verification, stats, filters and public privacy', async () => {
   delete process.env.PAYMENT_VERIFICATION_API_URL;
   const r = await api('/public/registrations', {
     method: 'POST',
@@ -587,7 +622,7 @@ test('Cloudinary private screenshot upload and authenticated admin streaming', a
   }
 });
 
-test('Admin authentication: bootstrap, cookie/JWT login, wrong creds, logout revocation, expiry, RBAC, and forgot/reset password', async () => {
+test('Admin authentication: bootstrap, cookie/JWT login, wrong creds, logout revocation, expiry, RBAC and forgot/reset password', async () => {
   // 1. ensureInitialAdmin never overwrites existing admins
   const bootExisting = await ensureInitialAdmin();
   assert.equal(bootExisting.created, false);
@@ -667,4 +702,78 @@ test('Admin authentication: bootstrap, cookie/JWT login, wrong creds, logout rev
   const relogin = await api('/admin/auth/login', { method: 'POST', body: { email: 'admin@test.local', password: 'NewStr0ngPassword!' } });
   assert.equal(relogin.status, 200);
   assert.equal(JSON.stringify(relogin.body).includes('resetToken'), false);
+});
+
+test('UPI deep link initiation, server-side amount/UPI validation and PENDING_VERIFICATION state', async () => {
+  const { env } = require('../src/config/env');
+  const prevUpi = env.upi.id;
+  const prevPayee = env.upi.payeeName;
+  env.upi.id = 'dharshanakumar18-1@okaxis';
+  env.upi.payeeName = 'Mind Merge 2K27';
+
+  try {
+    const ugIntent = await api('/public/payment/initiate', { method: 'POST', body: { level: 'UG' } });
+    assert.equal(ugIntent.status, 200);
+    assert.equal(ugIntent.body.amount, 100);
+    assert.equal(ugIntent.body.currency, 'INR');
+    assert.equal(ugIntent.body.merchantUpiId, 'dharshanakumar18-1@okaxis');
+    assert.match(ugIntent.body.registrationId, /^MM27-[A-Z0-9]{8}$/);
+    const ugExpectedTr = ugIntent.body.registrationId.replace(/[^A-Z0-9]/g, '');
+    assert.equal(ugIntent.body.transactionRef, ugExpectedTr);
+    assert.equal(
+      ugIntent.body.upiUri,
+      `upi://pay?pa=dharshanakumar18-1@okaxis&pn=Mind%20Merge%202K27&am=100&cu=INR&tn=UG%20Event%20Registration%20${ugIntent.body.registrationId}&tr=${ugExpectedTr}`
+    );
+
+    const pgIntent = await api('/public/payment/initiate', { method: 'POST', body: { level: 'PG' } });
+    assert.equal(pgIntent.status, 200);
+    assert.equal(pgIntent.body.amount, 150);
+    assert.equal(pgIntent.body.merchantUpiId, 'dharshanakumar18-1@okaxis');
+    assert.match(pgIntent.body.registrationId, /^MM27-[A-Z0-9]{8}$/);
+    const pgExpectedTr = pgIntent.body.registrationId.replace(/[^A-Z0-9]/g, '');
+    assert.equal(pgIntent.body.transactionRef, pgExpectedTr);
+    assert.equal(
+      pgIntent.body.upiUri,
+      `upi://pay?pa=dharshanakumar18-1@okaxis&pn=Mind%20Merge%202K27&am=150&cu=INR&tn=PG%20Event%20Registration%20${pgIntent.body.registrationId}&tr=${pgExpectedTr}`
+    );
+
+    // Reject tampered payment amount on registration submit
+    const fdTamperAmt = makeForm(mkStudent(88, { level: 'UG', events: ['business-quiz'], transactionRef: 'TAMPERAMT88' }));
+    fdTamperAmt.append('paymentAmount', '10');
+    fdTamperAmt.append('merchantUpiId', 'dharshanakumar18-1@okaxis');
+    const badAmtRes = await api('/public/registrations', { method: 'POST', formData: fdTamperAmt });
+    assert.equal(badAmtRes.status, 400);
+    assert.match(badAmtRes.body.message, /amount mismatch/i);
+
+    // Reject tampered merchant UPI ID
+    const fdTamperUpi = makeForm(mkStudent(89, { level: 'PG', events: ['best-ceo'], transactionRef: 'TAMPERUPI89' }));
+    fdTamperUpi.append('paymentAmount', '150');
+    fdTamperUpi.append('merchantUpiId', 'fake.merchant@okicici');
+    const badUpiRes = await api('/public/registrations', { method: 'POST', formData: fdTamperUpi });
+    assert.equal(badUpiRes.status, 400);
+    assert.match(badUpiRes.body.message, /merchant upi/i);
+
+    // Valid PG submission stores pre-allocated registrationId, merchantUpiId, eventNames and PENDING_VERIFICATION without auto-approving
+    delete process.env.PAYMENT_VERIFICATION_API_URL;
+    const fdValidPg = makeForm(mkStudent(90, { level: 'PG', events: ['best-ceo'], transactionRef: 'VALIDPG15090' }));
+    fdValidPg.append('paymentAmount', '150');
+    fdValidPg.append('merchantUpiId', 'dharshanakumar18-1@okaxis');
+    fdValidPg.append('registrationRef', pgIntent.body.registrationId);
+    const validRes = await api('/public/registrations', { method: 'POST', formData: fdValidPg });
+    assert.equal(validRes.status, 201);
+    assert.equal(validRes.body.payment.amount, 150);
+    assert.equal(validRes.body.payment.merchantUpiId, 'dharshanakumar18-1@okaxis');
+    assert.equal(validRes.body.payment.paymentStatus, 'PENDING_VERIFICATION');
+    assert.equal(validRes.body.payment.status, 'RECEIVED');
+    assert.equal(validRes.body.registrations[0].registrationId, pgIntent.body.registrationId);
+
+    const storedPayment = await Payment.findById(validRes.body.payment.id);
+    assert.equal(storedPayment.merchantUpiId, 'dharshanakumar18-1@okaxis');
+    assert.equal(storedPayment.paymentStatus, 'PENDING_VERIFICATION');
+    assert.deepEqual(storedPayment.eventNames, ['Best CEO']);
+    assert.equal(storedPayment.registrationIds[0], pgIntent.body.registrationId);
+  } finally {
+    env.upi.id = prevUpi;
+    env.upi.payeeName = prevPayee;
+  }
 });

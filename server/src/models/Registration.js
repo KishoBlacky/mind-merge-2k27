@@ -8,7 +8,7 @@ const registrationSchema = new mongoose.Schema(
     event: { type: mongoose.Schema.Types.ObjectId, ref: 'Event', required: true, index: true },
     registrationStatus: {
       type: String,
-      enum: ['APPROVED', 'REJECTED', 'MANUAL REVIEW'],
+      enum: ['APPROVED', 'REJECTED', 'MANUAL REVIEW', 'PENDING_VERIFICATION'],
       default: 'MANUAL REVIEW',
       index: true,
     },

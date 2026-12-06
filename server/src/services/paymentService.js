@@ -1,10 +1,12 @@
 const { env } = require('../config/env');
+const { getFees } = require('../config/fees');
 const { Student, Payment, Registration } = require('../models');
 const { AppError, escapeRegex } = require('../utils/helpers');
-const { newPaymentId } = require('../utils/ids');
+const { newPaymentId, newRegistrationId } = require('../utils/ids');
 const { logAdminAction } = require('./auditService');
 const { sendMail } = require('./mailer');
 const templates = require('./emailTemplates');
+const { ensureReceiptForApprovedPayment, getReceiptPdfForPayment } = require('./receiptService');
 
 const STUDENT_STATUS_MESSAGES = {
   APPROVED: 'Your payment has been verified and your registration for Mind Merge 2K27 is APPROVED.',
@@ -20,7 +22,56 @@ const toCanonicalPaymentStatus = (raw) => {
 
 const toStudentVisibleStatus = (canonicalStatus) => (canonicalStatus === 'MANUAL REVIEW' ? 'RECEIVED' : canonicalStatus);
 
+const toPaymentState = (canonicalStatus) => {
+  if (canonicalStatus === 'APPROVED') return 'APPROVED';
+  if (canonicalStatus === 'REJECTED') return 'REJECTED';
+  return 'PENDING_VERIFICATION';
+};
+
+/** Generates a tamper-proof UPI deep link intent locked to the category's official fee, merchant UPI ID and Registration ID reference. */
+async function buildUpiPaymentIntent(level) {
+  if (level !== 'UG' && level !== 'PG') {
+    throw new AppError(400, 'Choose UG or PG.');
+  }
+  if (!env.paymentEnabled || !env.upiConfigured) {
+    throw new AppError(503, 'UPI payment is currently unavailable.');
+  }
+  const fees = getFees();
+  const amount = fees.online[level];
+  const merchantUpiId = env.upi.id;
+  const payeeName = env.upi.payeeName || 'Mind Merge 2K27';
+
+  // Pre-allocate an unused MM27-XXXXXXXX Registration ID so the UPI payment reference contains it.
+  let registrationId = newRegistrationId();
+  for (let i = 0; i < 5; i++) {
+    const exists = await Registration.exists({ registrationId });
+    if (!exists) break;
+    registrationId = newRegistrationId();
+  }
+
+  const transactionRef = registrationId.replace(/[^A-Z0-9]/g, '');
+  const baseLabel = level === 'UG' ? 'UG Event Registration' : 'PG Event Registration';
+  const transactionNote = `${baseLabel} ${registrationId}`;
+  const upiQuery = `pa=${merchantUpiId}&pn=${encodeURIComponent(payeeName)}&am=${encodeURIComponent(String(amount))}&cu=INR&tn=${encodeURIComponent(transactionNote)}&tr=${encodeURIComponent(transactionRef)}`;
+  const upiUri = `upi://pay?${upiQuery}`;
+
+  return {
+    level,
+    registrationId,
+    transactionRef,
+    amount,
+    currency: 'INR',
+    merchantUpiId,
+    payeeName,
+    transactionNote,
+    upiQuery,
+    upiUri,
+    label: `${level} Registration – ₹${amount}`,
+  };
+}
+
 function serializePayment(p) {
+  if (!p) return null;
   const canonicalStatus = toCanonicalPaymentStatus(p.status);
   return {
     id: p._id,
@@ -28,6 +79,9 @@ function serializePayment(p) {
     category: p.category,
     expectedAmount: p.expectedAmount ?? p.amount ?? 0,
     amount: p.amount ?? p.expectedAmount ?? 0,
+    merchantUpiId: p.merchantUpiId || env.upi.id || '',
+    paymentStatus: p.paymentStatus || toPaymentState(canonicalStatus),
+    eventNames: p.eventNames || [],
     submittedUtr: p.submittedUtr || p.transactionId || '',
     transactionId: p.transactionId || p.submittedUtr || '',
     verifiedTransactionId: p.verifiedTransactionId || '',
@@ -67,6 +121,24 @@ function serializePayment(p) {
           error: p.emailNotification.error || null,
           sentTypes: p.emailNotification.sentTypes || [],
           history: p.emailNotification.history || [],
+        }
+      : null,
+    receipt: p.receipt?.receiptNumber
+      ? {
+          receiptNumber: p.receipt.receiptNumber,
+          generatedAt: p.receipt.generatedAt,
+          amount: p.receipt.amount,
+          paymentMethod: p.receipt.paymentMethod || 'UPI',
+          paymentDate: p.receipt.paymentDate,
+          registrationDate: p.receipt.registrationDate,
+          studentName: p.receipt.studentName,
+          collegeName: p.receipt.collegeName,
+          email: p.receipt.email,
+          category: p.receipt.category,
+          eventNames: p.receipt.eventNames || [],
+          registrationIds: p.receipt.registrationIds || [],
+          transactionId: p.receipt.transactionId,
+          paymentStatus: p.receipt.paymentStatus || 'SUCCESSFUL',
         }
       : null,
     student: p.student && p.student._id
@@ -130,7 +202,7 @@ async function ensurePaymentForStudent(student) {
 
 /**
  * Reliable transactional email sender for payment decisions (APPROVED, REJECTED, MANUAL REVIEW).
- * Prevents duplicate sends for the same decision type, logs delivery history, and never rolls back
+ * Prevents duplicate sends for the same decision type, logs delivery history and never rolls back
  * an approved/rejected status if SMTP fails.
  */
 async function dispatchPaymentEmail(payment, student, type, reason, { forceRetry = false, verificationResult = null } = {}) {
@@ -146,15 +218,24 @@ async function dispatchPaymentEmail(payment, student, type, reason, { forceRetry
     const regs = await Registration.find({ student: student._id }).populate('event');
     const items = regs.map((r) => ({ registrationId: r.registrationId, eventName: r.event?.name || 'Event' }));
     let mail;
+    let attachments = [];
     if (type === 'APPROVED') {
-      mail = templates.paymentApprovedEmail({ student, payment, registrations: items });
+      const { receipt, pdf } = await getReceiptPdfForPayment(payment._id);
+      mail = templates.paymentApprovedEmail({ student, payment, registrations: items, receipt });
+      attachments = [
+        {
+          filename: `MindMerge2K27-Receipt-${receipt.receiptNumber}.pdf`,
+          content: pdf,
+          contentType: 'application/pdf',
+        },
+      ];
     } else if (type === 'REJECTED') {
       mail = templates.paymentRejectedEmail({ student, payment, registrations: items, reason });
     } else {
       mail = templates.manualReviewEmail({ student, payment, registrations: items });
     }
 
-    await sendMail({ to: student.email, ...mail });
+    await sendMail({ to: student.email, ...mail, attachments });
 
     await Payment.updateOne(
       { _id: payment._id },
@@ -230,7 +311,8 @@ async function listPayments(q) {
   const filter = {};
   if (q.category) filter.category = q.category;
   if (q.status) {
-    filter.status = q.status === 'MANUAL REVIEW' ? { $in: ['MANUAL REVIEW', 'PENDING'] } : q.status;
+    filter.status =
+      q.status === 'MANUAL REVIEW' ? { $in: ['MANUAL REVIEW', 'PENDING', 'PENDING_VERIFICATION'] } : q.status;
   }
 
   if (q.search) {
@@ -240,6 +322,7 @@ async function listPayments(q) {
     }).distinct('_id');
     filter.$or = [
       { paymentId: rx },
+      { 'receipt.receiptNumber': rx },
       { transactionId: rx },
       { submittedUtr: rx },
       { registrationIds: rx },
@@ -274,10 +357,11 @@ async function approvePayment(id, admin, req) {
 
   const now = new Date();
   const updated = await Payment.findOneAndUpdate(
-    { _id: existing._id, status: { $in: ['MANUAL REVIEW', 'PENDING'] } },
+    { _id: existing._id, status: { $in: ['MANUAL REVIEW', 'PENDING', 'PENDING_VERIFICATION'] } },
     {
       $set: {
         status: 'APPROVED',
+        paymentStatus: 'APPROVED',
         transactionStatus: 'SUCCESS',
         verificationSource: existing.verificationSource === 'VERIFICATION_API' ? 'VERIFICATION_API' : 'ADMIN_MANUAL',
         verifiedTransactionId: existing.verifiedTransactionId || existing.transactionId,
@@ -323,6 +407,7 @@ async function approvePayment(id, admin, req) {
     updated.student._id || updated.student,
     {
       status: 'APPROVED',
+      paymentStatus: 'APPROVED',
       transactionStatus: 'SUCCESS',
       verificationSource: updated.verificationSource,
       verifiedAmount: updated.verifiedTransactionAmount,
@@ -337,6 +422,8 @@ async function approvePayment(id, admin, req) {
     'APPROVED'
   );
 
+  await ensureReceiptForApprovedPayment(updated._id);
+
   await logAdminAction({
     admin,
     action: 'PAYMENT_APPROVED',
@@ -348,7 +435,7 @@ async function approvePayment(id, admin, req) {
 
   const emailResult = student ? await dispatchPaymentEmail(updated, student, 'APPROVED') : { sent: false, error: null };
   const refreshed = await Payment.findById(updated._id).populate('student').populate('verifiedBy', 'adminId name email');
-  return { payment: serializePayment(refreshed), email: emailResult };
+  return { payment: serializePayment(refreshed || updated), email: emailResult };
 }
 
 async function rejectPayment(id, reason, admin, req) {
@@ -357,10 +444,11 @@ async function rejectPayment(id, reason, admin, req) {
 
   const now = new Date();
   const updated = await Payment.findOneAndUpdate(
-    { _id: existing._id, status: { $in: ['MANUAL REVIEW', 'PENDING'] } },
+    { _id: existing._id, status: { $in: ['MANUAL REVIEW', 'PENDING', 'PENDING_VERIFICATION'] } },
     {
       $set: {
         status: 'REJECTED',
+        paymentStatus: 'REJECTED',
         transactionStatus: existing.transactionStatus === 'SUCCESS' ? 'FAILED' : existing.transactionStatus || 'FAILED',
         verificationSource: existing.verificationSource === 'VERIFICATION_API' ? 'VERIFICATION_API' : 'ADMIN_MANUAL',
         verificationTimestamp: existing.verificationTimestamp || now,
@@ -405,6 +493,7 @@ async function rejectPayment(id, reason, admin, req) {
     updated.student._id || updated.student,
     {
       status: 'REJECTED',
+      paymentStatus: 'REJECTED',
       transactionStatus: updated.transactionStatus,
       verificationSource: updated.verificationSource,
       rejectedAt: now,
@@ -429,7 +518,7 @@ async function rejectPayment(id, reason, admin, req) {
 
   const emailResult = student ? await dispatchPaymentEmail(updated, student, 'REJECTED', reason) : { sent: false, error: null };
   const refreshed = await Payment.findById(updated._id).populate('student').populate('verifiedBy', 'adminId name email');
-  return { payment: serializePayment(refreshed), email: emailResult };
+  return { payment: serializePayment(refreshed || updated), email: emailResult };
 }
 
 async function markManualReview(id, note, admin, req) {
@@ -448,6 +537,7 @@ async function markManualReview(id, note, admin, req) {
     {
       $set: {
         status: 'MANUAL REVIEW',
+        paymentStatus: 'PENDING_VERIFICATION',
         transactionStatus: 'UNVERIFIED',
         verificationSource: 'ADMIN_MANUAL',
         verifiedBy: admin._id,
@@ -484,6 +574,7 @@ async function markManualReview(id, note, admin, req) {
     updated.student._id || updated.student,
     {
       status: 'MANUAL REVIEW',
+      paymentStatus: 'PENDING_VERIFICATION',
       transactionStatus: 'UNVERIFIED',
       verificationSource: 'ADMIN_MANUAL',
       note: reasonText,
@@ -584,10 +675,11 @@ async function applyAutomatedDecision(paymentId, payload) {
   }
 
   const updated = await Payment.findOneAndUpdate(
-    { _id: existing._id, status: { $in: ['MANUAL REVIEW', 'PENDING'] } },
+    { _id: existing._id, status: { $in: ['MANUAL REVIEW', 'PENDING', 'PENDING_VERIFICATION'] } },
     {
       $set: {
         status: nextStatus,
+        paymentStatus: toPaymentState(nextStatus),
         transactionStatus: txStatus,
         verificationSource: source,
         verifiedTransactionId: payload.transactionId,
@@ -615,6 +707,7 @@ async function applyAutomatedDecision(paymentId, payload) {
     updated.student._id || updated.student,
     {
       status: nextStatus,
+      paymentStatus: toPaymentState(nextStatus),
       transactionStatus: txStatus,
       verificationSource: source,
       verifiedAmount: payload.amount,
@@ -627,6 +720,7 @@ async function applyAutomatedDecision(paymentId, payload) {
   );
 
   if (student) {
+    await ensureReceiptForApprovedPayment(updated._id).catch(() => {});
     await dispatchPaymentEmail(updated, student, nextStatus, reason);
   }
   return serializePayment(await Payment.findById(updated._id).populate('student'));
@@ -670,6 +764,8 @@ async function lookupStudentPaymentStatus({ registrationId, email }) {
       paymentId: payment?.paymentId || student.payment?.paymentId || null,
       category: payment?.category || student.level,
       amount: payment?.expectedAmount ?? payment?.amount ?? student.payment?.amount ?? 0,
+      merchantUpiId: payment?.merchantUpiId || student.payment?.merchantUpiId || env.upi.id || '',
+      paymentStatus: payment?.paymentStatus || student.payment?.paymentStatus || toPaymentState(canonicalStatus),
       transactionId: payment?.submittedUtr || payment?.transactionId || student.payment?.transactionRef || '',
       status: visibleStatus,
       statusLabel: visibleStatus === 'RECEIVED' ? 'Payment Details Received' : visibleStatus,
@@ -677,6 +773,7 @@ async function lookupStudentPaymentStatus({ registrationId, email }) {
       rejectionReason,
       submittedAt: payment?.submittedAt || student.payment?.submittedAt || student.createdAt,
       verifiedAt: canonicalStatus === 'MANUAL REVIEW' ? null : (payment?.verifiedAt || student.payment?.verifiedAt || student.payment?.rejectedAt || null),
+      receiptNumber: canonicalStatus === 'APPROVED' ? (payment?.receipt?.receiptNumber || student.payment?.receiptNumber || null) : null,
     },
   };
 }
@@ -685,6 +782,8 @@ module.exports = {
   STUDENT_STATUS_MESSAGES,
   toCanonicalPaymentStatus,
   toStudentVisibleStatus,
+  toPaymentState,
+  buildUpiPaymentIntent,
   serializePayment,
   ensurePaymentForStudent,
   dispatchPaymentEmail,

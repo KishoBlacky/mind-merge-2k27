@@ -19,7 +19,7 @@ async function buildRegistrationFilter(q) {
     } else if (q.payment === 'REJECTED' || q.payment === 'rejected') {
       studentFilter['payment.status'] = { $in: ['REJECTED', 'rejected'] };
     } else {
-      studentFilter['payment.status'] = { $in: ['MANUAL REVIEW', 'PENDING', 'pending'] };
+      studentFilter['payment.status'] = { $in: ['MANUAL REVIEW', 'PENDING', 'pending', 'PENDING_VERIFICATION'] };
     }
   }
   if (Object.keys(studentFilter).length) {
@@ -54,7 +54,7 @@ async function buildRegistrationFilter(q) {
   return filter;
 }
 
-/** Attaches participation, certificate, and payment verification record to each registration. */
+/** Attaches participation, certificate and payment verification record to each registration. */
 async function hydrate(regs) {
   const ids = regs.map((r) => r._id);
   const studentIds = [...new Set(regs.map((r) => r.student && String(r.student._id)).filter(Boolean))];
@@ -184,7 +184,7 @@ async function getStats() {
     Certificate.countDocuments(),
     Certificate.countDocuments({ 'email.status': 'sent' }),
     Certificate.countDocuments({ 'email.status': 'failed' }),
-    Student.countDocuments({ 'payment.status': { $in: ['MANUAL REVIEW', 'PENDING', 'pending'] } }),
+    Student.countDocuments({ 'payment.status': { $in: ['MANUAL REVIEW', 'PENDING', 'pending', 'PENDING_VERIFICATION'] } }),
     Student.countDocuments({ 'payment.status': { $in: ['APPROVED', 'verified'] } }),
     Student.countDocuments({ 'payment.status': { $in: ['REJECTED', 'rejected'] } }),
     Student.find({ 'payment.status': { $in: ['APPROVED', 'verified'] } }).select('level payment.amount'),

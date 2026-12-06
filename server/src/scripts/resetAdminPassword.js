@@ -53,7 +53,7 @@ function validatePassword(password) {
     throw new Error('Password must be between 10 and 200 characters.');
   }
   if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
-    throw new Error('Password must include a lowercase letter, an uppercase letter, and a number.');
+    throw new Error('Password must include a lowercase letter, an uppercase letter and a number.');
   }
 }
 

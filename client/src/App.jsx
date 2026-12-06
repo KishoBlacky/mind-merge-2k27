@@ -1,6 +1,7 @@
 import { Outlet, Route, Routes, useLocation, Link } from 'react-router-dom';
 import { useEffect } from 'react';
 import Background from './components/Background';
+import CinematicIntro from './components/CinematicIntro';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -24,6 +25,7 @@ function PublicLayout() {
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
     <div className="relative min-h-screen">
+      <CinematicIntro active={pathname === '/'} />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-lime focus:px-4 focus:py-2 focus:text-night">Skip to content</a>
       <Background />
       <Navbar />

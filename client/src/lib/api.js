@@ -81,6 +81,7 @@ export const api = {
   config: () => request('/public/config'),
   events: () => request('/public/events'),
   event: (slug) => request(`/public/events/${encodeURIComponent(slug)}`),
+  initiatePayment: (body) => request('/public/payment/initiate', { method: 'POST', body }),
   register: (body) => request('/public/registrations', { method: 'POST', body }),
   paymentStatus: (body) => request('/public/payment-status', { method: 'POST', body }),
 };
@@ -100,7 +101,6 @@ export const admin = {
   forgotPassword: (email) => request('/admin/auth/forgot-password', { method: 'POST', body: { email } }),
   resetPassword: (token, newPassword) =>
     request('/admin/auth/reset-password', { method: 'POST', body: { token, newPassword } }),
-  changePassword: (body) => request('/admin/auth/change-password', { method: 'POST', body, admin: true }),
   stats: () => request('/admin/stats', { admin: true }),
   colleges: () => request('/admin/colleges', { admin: true }),
   registrations: (params) => request(`/admin/registrations${qs(params)}`, { admin: true }),
@@ -112,6 +112,7 @@ export const admin = {
   rejectPayment: (paymentId, reason) => request(`/admin/payments/${paymentId}/reject`, { method: 'POST', body: { reason }, admin: true }),
   markManualReview: (paymentId, note) => request(`/admin/payments/${paymentId}/manual-review`, { method: 'POST', body: { note }, admin: true }),
   retryPaymentEmail: (paymentId) => request(`/admin/payments/${paymentId}/retry-email`, { method: 'POST', admin: true }),
+  downloadReceipt: (paymentId) => admin.download(`/admin/payments/${paymentId}/receipt/download`),
   fetchScreenshotUrl: async (paymentId) => {
     const { blob } = await request(`/admin/payments/${paymentId}/screenshot`, { admin: true, blob: true });
     return URL.createObjectURL(blob);

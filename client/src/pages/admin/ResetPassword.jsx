@@ -24,7 +24,7 @@ export default function ResetPassword() {
       !/[A-Z]/.test(newPassword) ||
       !/\d/.test(newPassword)
     ) {
-      return setError('Use at least 10 characters with an uppercase letter, a lowercase letter, and a number.');
+      return setError('Use at least 10 characters with an uppercase letter, a lowercase letter and a number.');
     }
     if (newPassword !== confirm) return setError('Passwords do not match.');
 
