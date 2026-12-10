@@ -66,6 +66,47 @@ h1, h2, h3, h4 {
   .light-field {
     @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 focus:border-royal focus:outline-none focus:ring-2 focus:ring-royal/20;
   }
+  .admin-panel {
+    @apply rounded-2xl border border-white/10 bg-[#10152D]/75 backdrop-blur-xl shadow-glass;
+  }
+  .admin-card {
+    @apply rounded-xl border border-white/10 bg-[#080B1C]/65;
+  }
+  .admin-field {
+    color-scheme: dark;
+    @apply w-full rounded-xl border border-white/15 bg-[#080B1C]/85 px-3.5 py-2 text-sm text-white placeholder-[#929BB5]/65 transition focus:border-[#20D9FF] focus:bg-[#080B1C] focus:outline-none focus:ring-2 focus:ring-[#20D9FF]/20;
+  }
+  .admin-table-wrap,
+  .admin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(57, 123, 255, 0.38) rgba(8, 11, 28, 0.85);
+  }
+  .admin-table-wrap {
+    @apply overflow-x-auto rounded-2xl border border-white/10 bg-[#0D1229]/80 backdrop-blur-xl shadow-glass;
+  }
+  .admin-table-wrap::-webkit-scrollbar,
+  .admin-scroll::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+  .admin-table-wrap::-webkit-scrollbar-track,
+  .admin-scroll::-webkit-scrollbar-track {
+    background: rgba(8, 11, 28, 0.85);
+    border-radius: 9999px;
+  }
+  .admin-table-wrap::-webkit-scrollbar-thumb,
+  .admin-scroll::-webkit-scrollbar-thumb {
+    background: rgba(57, 123, 255, 0.35);
+    border-radius: 9999px;
+    border: 1px solid rgba(32, 217, 255, 0.25);
+  }
+  .admin-table-wrap::-webkit-scrollbar-thumb:hover,
+  .admin-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(32, 217, 255, 0.55);
+  }
+  .btn-admin-ghost {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#DCE3F5] backdrop-blur-md transition duration-200 hover:border-[#20D9FF]/50 hover:bg-[#20D9FF]/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50;
+  }
   .badge {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
   }

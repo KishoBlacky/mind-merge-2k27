@@ -777,3 +777,172 @@ test('UPI deep link initiation, server-side amount/UPI validation and PENDING_VE
     env.upi.payeeName = prevPayee;
   }
 });
+
+test('Certificate template upload, personalization with pdf-lib, test email, batch distribution, duplicate prevention, failed retry & CSV export', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const { CertificateCampaign, CertificateDistribution } = require('../src/models');
+
+  // Re-login as admin with updated password from auth test so adminToken is guaranteed fresh
+  const loginRes = await api('/admin/auth/login', {
+    method: 'POST',
+    body: { email: 'admin@test.local', password: 'NewStr0ngPassword!' },
+  });
+  assert.equal(loginRes.status, 200);
+  const token = loginRes.body.token;
+
+  // Build a real blank A4 Landscape PDF template (841.89 x 595.28)
+  const blankDoc = await PDFDocument.create();
+  const page = blankDoc.addPage([841.89, 595.28]);
+  page.drawText('MIND MERGE 2K27 CERTIFICATE TEMPLATE', { x: 200, y: 500, size: 18 });
+  const sampleTemplateBytes = Buffer.from(await blankDoc.save());
+
+  // 1. Reject invalid non-PDF upload
+  const badFd = new FormData();
+  badFd.append('certificatePdf', new Blob([Buffer.from('not-a-pdf')], { type: 'image/png' }), 'fake.png');
+  const badUpload = await api('/admin/certificates-manager/template/upload', { method: 'POST', formData: badFd, token });
+  assert.equal(badUpload.status, 400);
+
+  // 2. Upload valid certificate PDF template
+  const pdfFd = new FormData();
+  pdfFd.append('certificatePdf', new Blob([sampleTemplateBytes], { type: 'application/pdf' }), 'NBS-Certificate-Template.pdf');
+  const goodUpload = await api('/admin/certificates-manager/template/upload', { method: 'POST', formData: pdfFd, token });
+  assert.equal(goodUpload.status, 201);
+  assert.equal(goodUpload.body.template.originalFilename, 'NBS-Certificate-Template.pdf');
+  assert.equal(goodUpload.body.template.pageWidth, 841.89);
+  assert.equal(goodUpload.body.template.pageHeight, 595.28);
+
+  // 3. Configure field positions
+  const fieldsCfg = {
+    studentName: { xPct: 45, yPct: 43, maxWidthPct: 44, fontSize: 18, minFontSize: 10, fontFamily: 'timesBold', align: 'center', color: '#111827', uppercase: false },
+    college: { xPct: 12, yPct: 49, maxWidthPct: 76, fontSize: 15, minFontSize: 9, fontFamily: 'timesBold', align: 'center', color: '#1e3a8a', uppercase: false },
+    eventName: { xPct: 41, yPct: 54.5, maxWidthPct: 48, fontSize: 16, minFontSize: 10, fontFamily: 'timesBold', align: 'center', color: '#111827', uppercase: false },
+  };
+  const cfgRes = await api('/admin/certificates-manager/template/config', {
+    method: 'PUT',
+    body: { fields: fieldsCfg },
+    token,
+  });
+  assert.equal(cfgRes.status, 200);
+  assert.equal(cfgRes.body.template.fields.college.color, '#1e3a8a');
+
+  // 4. Identify eligible participants (approved registrations exist from earlier tests; rejected ones must be excluded)
+  const recRes = await api('/admin/certificates-manager/recipients', { token });
+  assert.equal(recRes.status, 200);
+  assert.ok(recRes.body.summary.eligibleParticipants >= 2, 'Should have approved eligible participants from earlier tests');
+  assert.ok(recRes.body.summary.excludedParticipants >= 1, 'Rejected/unapproved registrations should be excluded');
+  const rejectedRow = recRes.body.recipients.find((r) => !r.eligible);
+  assert.ok(rejectedRow, 'Rejected participant should carry eligible=false');
+  const firstEligible = recRes.body.recipients.find((r) => r.eligible);
+  assert.ok(firstEligible);
+
+  // 5. Generate personalized sample PDF and check dimensions + PDF validity
+  const samplePdfRes = await api('/admin/certificates-manager/preview-sample', {
+    method: 'POST',
+    body: { registrationId: firstEligible.registrationObjectId },
+    token,
+    raw: true,
+  });
+  assert.equal(samplePdfRes.status, 200);
+  const sampleBuf = Buffer.from(await samplePdfRes.arrayBuffer());
+  assert.ok(sampleBuf.slice(0, 5).toString() === '%PDF-');
+  const loadedSample = await PDFDocument.load(sampleBuf);
+  assert.equal(loadedSample.getPageCount(), 1);
+  assert.equal(Math.round(loadedSample.getPage(0).getSize().width), 842);
+
+  // 6. Send test email and inspect exact subject, body & PDF attachment
+  const certEmailsBeforeTest = inbox.filter((m) => m.subject === 'Your Mind Merge 2K27 Participation Certificate').length;
+  const testMailRes = await api('/admin/certificates-manager/test-email', {
+    method: 'POST',
+    body: { toEmail: 'qa-verifier@test.local', registrationId: firstEligible.registrationObjectId },
+    token,
+  });
+  assert.equal(testMailRes.status, 200);
+  assert.equal(testMailRes.body.sent, true);
+  const certEmailsAfterTest = inbox.filter((m) => m.subject === 'Your Mind Merge 2K27 Participation Certificate');
+  assert.equal(certEmailsAfterTest.length, certEmailsBeforeTest + 1);
+  const testMsg = certEmailsAfterTest[certEmailsAfterTest.length - 1];
+  assert.equal(testMsg.to.text, 'qa-verifier@test.local');
+  assert.equal(testMsg.subject, 'Your Mind Merge 2K27 Participation Certificate');
+  assert.ok(testMsg.text.includes('Nandha Business School'));
+  assert.ok(testMsg.attachments.some((a) => a.contentType === 'application/pdf' && a.size > 500));
+
+  // 7. Start bulk distribution for UG eligible recipients only (to keep batch fast and scoped)
+  const certEmailsBeforeBulk = certEmailsAfterTest.length;
+  const ugEligible = recRes.body.recipients.filter((r) => r.eligible && r.level === 'UG');
+  assert.ok(ugEligible.length >= 1);
+
+  const distRes = await api('/admin/certificates-manager/distribute', {
+    method: 'POST',
+    body: { level: 'UG', batchSize: 2, batchDelayMs: 10, itemDelayMs: 10, dailyLimit: 450, hourlyLimit: 80 },
+    token,
+  });
+  assert.equal(distRes.status, 202);
+  assert.equal(distRes.body.queuedCount, ugEligible.length);
+
+  // Poll until campaign completes
+  let statusPayload;
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 80));
+    const st = await api('/admin/certificates-manager/status', { token });
+    statusPayload = st.body;
+    if (statusPayload.campaign && !['Processing', 'Sending'].includes(statusPayload.campaign.status)) break;
+  }
+  assert.equal(statusPayload.campaign.status, 'Completed');
+  assert.equal(statusPayload.campaign.counters.sentCount, ugEligible.length);
+  const certEmailsAfterBulk = inbox.filter((m) => m.subject === 'Your Mind Merge 2K27 Participation Certificate');
+  assert.equal(certEmailsAfterBulk.length, certEmailsBeforeBulk + ugEligible.length);
+
+  // Verify duplicate prevention: triggering distribute again must refuse with 409 (0 unsent remain)
+  const dupRes = await api('/admin/certificates-manager/distribute', {
+    method: 'POST',
+    body: { level: 'UG', batchSize: 2, batchDelayMs: 0, itemDelayMs: 0 },
+    token,
+  });
+  assert.equal(dupRes.status, 409);
+
+  // 8. Simulate a failed record on PG (or force one row to 'failed') and test Retry Failed without resending Sent rows
+  const allHistoryBeforeRetry = await api('/admin/certificates-manager/history?status=sent', { token });
+  assert.equal(allHistoryBeforeRetry.status, 200);
+  const firstDistId = allHistoryBeforeRetry.body.items[0].id;
+  await CertificateDistribution.updateOne({ _id: firstDistId }, { $set: { status: 'failed', failureReason: 'Simulated outage' } });
+
+  const certEmailsBeforeRetry = certEmailsAfterBulk.length;
+  const retryRes = await api('/admin/certificates-manager/retry-failed', { method: 'POST', body: {}, token });
+  assert.equal(retryRes.status, 202);
+  assert.equal(retryRes.body.retriedCount, 1);
+
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 80));
+    const st = await api('/admin/certificates-manager/status', { token });
+    if (st.body.campaign && !['Processing', 'Sending'].includes(st.body.campaign.status)) break;
+  }
+  const certEmailsAfterRetry = inbox.filter((m) => m.subject === 'Your Mind Merge 2K27 Participation Certificate');
+  assert.equal(certEmailsAfterRetry.length, certEmailsBeforeRetry + 1, 'Only the 1 failed row should be retried; already-sent rows skipped');
+
+  // 9. History download PDF, CSV export, and controlled resend
+  const dlRes = await api(`/admin/certificates-manager/history/${firstDistId}/download`, { token, raw: true });
+  assert.equal(dlRes.status, 200);
+  assert.equal(Buffer.from(await dlRes.arrayBuffer()).slice(0, 5).toString(), '%PDF-');
+
+  const csvRes = await api('/admin/certificates-manager/history/export', { token, raw: true });
+  assert.equal(csvRes.status, 200);
+  const csvText = await csvRes.text();
+  assert.ok(csvText.includes('Distribution ID'));
+  assert.ok(csvText.includes(ugEligible[0].email));
+
+  // Controlled resend requires explicit confirmation flag
+  const unconfirmedResend = await api(`/admin/certificates-manager/history/${firstDistId}/resend`, { method: 'POST', body: {}, token });
+  assert.equal(unconfirmedResend.status, 400);
+
+  const confirmedResend = await api(`/admin/certificates-manager/history/${firstDistId}/resend`, {
+    method: 'POST',
+    body: { confirmResend: true },
+    token,
+  });
+  assert.equal(confirmedResend.status, 200);
+  assert.equal(confirmedResend.body.sent, true);
+  assert.equal(confirmedResend.body.distribution.resendCount, 1);
+
+  const auditRes = await AdminAuditLog.findOne({ action: 'CERTIFICATE_DISTRIBUTION_RESENT' });
+  assert.ok(auditRes);
+});

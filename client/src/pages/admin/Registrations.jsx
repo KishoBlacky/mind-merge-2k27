@@ -4,25 +4,9 @@ import { admin } from '../../lib/api';
 import { fmtDate, statusLabel } from '../../lib/format';
 import { useToast } from '../../Toast';
 import PaymentInspectModal from './PaymentInspectModal';
+import { EMAIL_BADGE, PAY_BADGE, PAY_LABEL } from './adminTheme';
 
 const PARTICIPATION = ['registered', 'attended', 'completed', 'not_completed'];
-const payTone = {
-  APPROVED: 'bg-emerald-100 text-emerald-800',
-  verified: 'bg-emerald-100 text-emerald-800',
-  REJECTED: 'bg-red-100 text-red-700',
-  rejected: 'bg-red-100 text-red-700',
-  'MANUAL REVIEW': 'bg-amber-100 text-amber-800',
-  pending: 'bg-amber-100 text-amber-800',
-};
-const payLabel = {
-  APPROVED: 'APPROVED',
-  verified: 'APPROVED',
-  REJECTED: 'REJECTED',
-  rejected: 'REJECTED',
-  'MANUAL REVIEW': 'MANUAL REVIEW',
-  pending: 'MANUAL REVIEW',
-};
-const certTone = { sent: 'bg-emerald-100 text-emerald-800', failed: 'bg-red-100 text-red-700', sending: 'bg-blue-100 text-blue-800', pending: 'bg-amber-100 text-amber-800' };
 const certLabel = { sent: 'Emailed', failed: 'Email failed', sending: 'Sending', pending: 'Not emailed' };
 
 export default function Registrations() {
@@ -148,147 +132,224 @@ export default function Registrations() {
     try { await admin.download('/admin/export', { ...params, format, layout }); } catch (e) { toast(e.message, 'error'); }
   };
 
-  const sel = 'light-field !py-1.5 text-sm';
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-5">
+      <div className="admin-panel flex flex-wrap items-end justify-between gap-4 p-5">
         <div>
-          <h1 className="text-2xl font-bold">Registrations</h1>
-          <p className="text-sm text-slate-500" aria-live="polite">{loading ? 'Loading…' : `${data.total} registration${data.total === 1 ? '' : 's'}`}{hasFilters ? ' match your filters' : ''}</p>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan">
+            Participant Roster
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white">Registrations</h1>
+          <p className="mt-0.5 text-sm text-softwhite/70" aria-live="polite">
+            {loading ? 'Loading…' : `${data.total} registration${data.total === 1 ? '' : 's'}`}
+            {hasFilters ? ' match your filters' : ''}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-dark btn-sm" onClick={() => exportFile('xlsx')}>Export Excel</button>
-          <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => exportFile('csv')}>Export CSV</button>
-          <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => exportFile('xlsx', 'by-event')}>Event-wise lists</button>
+          <button type="button" className="btn-primary !px-4 !py-2 text-xs" onClick={() => exportFile('xlsx')}>
+            Export Excel
+          </button>
+          <button type="button" className="btn-admin-ghost" onClick={() => exportFile('csv')}>
+            Export CSV
+          </button>
+          <button type="button" className="btn-admin-ghost" onClick={() => exportFile('xlsx', 'by-event')}>
+            Event-wise lists
+          </button>
         </div>
       </div>
 
-      <div className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
-        <label className="sm:col-span-2 xl:col-span-2"><span className="sr-only">Search by name, roll number, email or mobile</span>
-          <input type="search" className={sel} placeholder="Search name, roll, email, mobile" value={filters.search} onChange={setFilter('search')} />
+      {/* Filters */}
+      <div className="admin-panel grid gap-2.5 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="sm:col-span-2"><span className="sr-only">Search by name, roll number, email or mobile</span>
+          <input type="search" className="admin-field" placeholder="Search name, roll, email, mobile" value={filters.search} onChange={setFilter('search')} />
         </label>
         <label><span className="sr-only">UG / PG category</span>
-          <select className={sel} value={filters.level} onChange={setFilter('level')}>
+          <select className="admin-field" value={filters.level} onChange={setFilter('level')}>
             <option value="">All categories (UG/PG)</option>
             <option value="UG">UG only</option>
             <option value="PG">PG only</option>
           </select>
         </label>
         <label><span className="sr-only">College</span>
-          <select className={sel} value={filters.college} onChange={setFilter('college')}><option value="">All colleges</option>{colleges.map((c) => <option key={c}>{c}</option>)}</select>
+          <select className="admin-field" value={filters.college} onChange={setFilter('college')}><option value="">All colleges</option>{colleges.map((c) => <option key={c}>{c}</option>)}</select>
         </label>
         <label><span className="sr-only">Event</span>
-          <select className={sel} value={filters.event} onChange={setFilter('event')}><option value="">All events</option>{events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+          <select className="admin-field" value={filters.event} onChange={setFilter('event')}><option value="">All events</option>{events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
         </label>
         <label><span className="sr-only">Participation</span>
-          <select className={sel} value={filters.status} onChange={setFilter('status')}><option value="">Any participation</option>{PARTICIPATION.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select>
+          <select className="admin-field" value={filters.status} onChange={setFilter('status')}><option value="">Any participation</option>{PARTICIPATION.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select>
         </label>
         <label><span className="sr-only">Payment</span>
-          <select className={sel} value={filters.payment} onChange={setFilter('payment')}><option value="">Any payment</option><option value="APPROVED">APPROVED</option><option value="REJECTED">REJECTED</option><option value="MANUAL REVIEW">MANUAL REVIEW</option></select>
+          <select className="admin-field" value={filters.payment} onChange={setFilter('payment')}><option value="">Any payment</option><option value="APPROVED">APPROVED</option><option value="REJECTED">REJECTED</option><option value="MANUAL REVIEW">MANUAL REVIEW</option></select>
         </label>
         <label><span className="sr-only">Certificate</span>
-          <select className={sel} value={filters.certificate} onChange={setFilter('certificate')}><option value="">Any certificate</option><option value="none">No certificate yet</option><option value="sent">Emailed</option><option value="failed">Email failed</option><option value="pending">Generated, not emailed</option></select>
+          <select className="admin-field" value={filters.certificate} onChange={setFilter('certificate')}><option value="">Any certificate</option><option value="none">No certificate yet</option><option value="sent">Emailed</option><option value="failed">Email failed</option><option value="pending">Generated, not emailed</option></select>
         </label>
-        {hasFilters && <button type="button" onClick={clear} className="text-left text-sm font-semibold text-royal hover:underline">Clear filters</button>}
+        {hasFilters && (
+          <button type="button" onClick={clear} className="text-left text-xs font-semibold text-cyan hover:underline">
+            Clear filters
+          </button>
+        )}
       </div>
 
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-royal p-3 text-white">
-          <span className="font-semibold">{selected.size} selected</span>
-          <label className="flex items-center gap-2 text-sm">Mark as
-            <select className="rounded-lg bg-white px-2 py-1 text-slate-900" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-cyan/35 bg-gradient-to-r from-electric/25 via-neon/20 to-cyan/15 p-3.5 text-white backdrop-blur-xl">
+          <span className="font-display font-bold text-cyan">{selected.size} selected</span>
+          <label className="flex items-center gap-2 text-sm text-softwhite">
+            Mark as
+            <select className="admin-field !w-auto !py-1.5 text-xs" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
               {PARTICIPATION.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
             </select>
           </label>
-          <button type="button" disabled={bulkBusy} onClick={applyBulk} className="btn btn-primary btn-sm">{bulkBusy ? 'Applying…' : 'Apply'}</button>
-          <button type="button" onClick={() => setSelected(new Set())} className="text-sm underline">Clear selection</button>
+          <button type="button" disabled={bulkBusy} onClick={applyBulk} className="btn-primary !px-4 !py-1.5 text-xs">
+            {bulkBusy ? 'Applying…' : 'Apply'}
+          </button>
+          <button type="button" onClick={() => setSelected(new Set())} className="text-xs font-medium text-softwhite underline hover:text-white">
+            Clear selection
+          </button>
         </div>
       )}
 
-      {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{error} <button type="button" className="underline" onClick={load}>Try again</button></div>}
+      {error && (
+        <div role="alert" className="admin-panel border-rose-500/40 bg-rose-950/40 p-4 text-sm text-rose-200">
+          {error} <button type="button" className="ml-2 font-semibold text-cyan underline" onClick={load}>Try again</button>
+        </div>
+      )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="admin-table-wrap">
         <table className="w-full min-w-[1180px] text-left text-sm">
           <caption className="sr-only">Student registrations</caption>
-          <thead className="bg-slate-50 text-slate-600">
+          <thead className="border-b border-white/10 bg-[#080B1C]/70 text-xs uppercase tracking-wider text-mutedgrey">
             <tr>
-              <th className="w-10 p-3"><input type="checkbox" aria-label="Select all on this page" checked={data.items.length > 0 && selected.size === data.items.length} onChange={(e) => toggleAll(e.target.checked)} /></th>
-              <th scope="col" className="p-3">Student</th>
-              <th scope="col" className="p-3">College &amp; Dept</th>
-              <th scope="col" className="p-3">Event</th>
-              <th scope="col" className="p-3">Registered</th>
-              <th scope="col" className="p-3">Payment &amp; Verification</th>
-              <th scope="col" className="p-3">Participation</th>
-              <th scope="col" className="p-3">Certificate</th>
+              <th className="w-10 p-3.5">
+                <input
+                  type="checkbox"
+                  aria-label="Select all on this page"
+                  className="h-4 w-4 rounded border-white/25 bg-midnight accent-cyan"
+                  checked={data.items.length > 0 && selected.size === data.items.length}
+                  onChange={(e) => toggleAll(e.target.checked)}
+                />
+              </th>
+              <th scope="col" className="p-3.5">Student</th>
+              <th scope="col" className="p-3.5">College &amp; Dept</th>
+              <th scope="col" className="p-3.5">Event</th>
+              <th scope="col" className="p-3.5">Registered</th>
+              <th scope="col" className="p-3.5">Payment &amp; Verification</th>
+              <th scope="col" className="p-3.5">Participation</th>
+              <th scope="col" className="p-3.5">Certificate</th>
             </tr>
           </thead>
-          <tbody className={loading ? 'opacity-50' : ''}>
+          <tbody className={`divide-y divide-white/[0.06] ${loading ? 'opacity-50' : ''}`}>
             {!loading && data.items.length === 0 && (
-              <tr><td colSpan={8} className="p-10 text-center text-slate-500">{hasFilters ? 'No registrations match these filters.' : 'No registrations yet. They will appear here as students sign up.'}</td></tr>
+              <tr>
+                <td colSpan={8} className="p-12 text-center text-mutedgrey">
+                  {hasFilters ? 'No registrations match these filters.' : 'No registrations yet. They will appear here as students sign up.'}
+                </td>
+              </tr>
             )}
             {data.items.map((r) => {
               const c = r.certificate;
               const b = busy[r.id];
               const pRec = r.paymentRecord;
               return (
-                <tr key={r.id} className="border-t border-slate-100 align-top">
-                  <td className="p-3"><input type="checkbox" aria-label={`Select ${r.student.name}`} checked={selected.has(r.id)} onChange={(e) => setSelected((s) => { const n = new Set(s); e.target.checked ? n.add(r.id) : n.delete(r.id); return n; })} /></td>
-                  <td className="p-3">
-                    <p className="font-semibold">{r.student.name} <span className="badge bg-slate-100 text-slate-600">{r.student.level}</span></p>
-                    <p className="font-mono text-xs text-slate-500">{r.student.rollNumber}</p>
-                    {r.student.mobileNumber && <p className="text-xs text-slate-600">{r.student.mobileNumber}</p>}
-                    <a href={`mailto:${r.student.email}`} className="text-xs text-royal hover:underline">{r.student.email}</a>
+                <tr key={r.id} className="align-top transition hover:bg-white/[0.03]">
+                  <td className="p-3.5">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${r.student.name}`}
+                      className="h-4 w-4 rounded border-white/25 bg-midnight accent-cyan"
+                      checked={selected.has(r.id)}
+                      onChange={(e) => setSelected((s) => { const n = new Set(s); e.target.checked ? n.add(r.id) : n.delete(r.id); return n; })}
+                    />
                   </td>
-                  <td className="max-w-[14rem] p-3">
+                  <td className="p-3.5">
+                    <p className="font-semibold text-white">
+                      {r.student.name}{' '}
+                      <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan">
+                        {r.student.level}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 font-mono text-xs text-mutedgrey">{r.student.rollNumber}</p>
+                    {r.student.mobileNumber && <p className="text-xs text-softwhite/75">{r.student.mobileNumber}</p>}
+                    <a href={`mailto:${r.student.email}`} className="text-xs text-cyan hover:underline">{r.student.email}</a>
+                  </td>
+                  <td className="max-w-[14rem] p-3.5 text-softwhite/90">
                     <p>{r.student.college}</p>
                     {(r.student.department || r.student.yearOfStudy) && (
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <p className="mt-0.5 text-xs text-mutedgrey">
                         {r.student.department}{r.student.yearOfStudy ? ` · ${r.student.yearOfStudy}` : ''}
                       </p>
                     )}
                   </td>
-                  <td className="p-3"><p className="font-medium">{r.event.name}</p><p className="font-mono text-xs text-slate-500">{r.registrationId}</p></td>
-                  <td className="p-3 text-xs text-slate-600">{fmtDate(r.registeredAt)}</td>
-                  <td className="p-3">
-                    <span className={`badge ${payTone[r.student.payment.status] || 'bg-amber-100 text-amber-800'}`}>{payLabel[r.student.payment.status] || 'MANUAL REVIEW'}</span>
+                  <td className="p-3.5">
+                    <p className="font-medium text-white">{r.event.name}</p>
+                    <p className="mt-0.5 font-mono text-xs text-cyan/85">{r.registrationId}</p>
+                  </td>
+                  <td className="p-3.5 font-mono text-xs text-mutedgrey">{fmtDate(r.registeredAt)}</td>
+                  <td className="p-3.5">
+                    <span className={`badge ${PAY_BADGE[r.student.payment.status] || PAY_BADGE.pending}`}>
+                      {PAY_LABEL[r.student.payment.status] || 'MANUAL REVIEW'}
+                    </span>
                     {pRec?.transactionStatus && (
-                      <p className="mt-1 text-[11px] font-medium text-slate-500">Payment: {pRec.transactionStatus}</p>
+                      <p className="mt-1.5 text-[11px] font-medium text-mutedgrey">Payment: {pRec.transactionStatus}</p>
                     )}
-                    <p className="mt-0.5 text-xs text-slate-600">
+                    <p className="mt-0.5 font-mono text-xs text-softwhite/85">
                       ₹{r.student.payment.amount}{r.student.payment.transactionRef ? ` · ${r.student.payment.transactionRef}` : ''}
                     </p>
                     {pRec?.verifiedAt && (
-                      <p className="text-[11px] text-slate-500">Reviewed {fmtDate(pRec.verifiedAt)}</p>
+                      <p className="text-[11px] text-mutedgrey">Reviewed {fmtDate(pRec.verifiedAt)}</p>
                     )}
                     <button
                       type="button"
                       onClick={() => setInspectRow(r)}
-                      className="mt-1.5 btn btn-outline-dark btn-sm !px-2.5 !py-1 text-xs"
+                      className="btn-admin-ghost mt-2 !px-2.5 !py-1 text-[11px]"
                     >
                       View details &amp; screenshot
                     </button>
                   </td>
-                  <td className="p-3">
-                    <select aria-label={`Participation status for ${r.student.name}, ${r.event.name}`} disabled={b} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value={r.participation} onChange={(e) => changeStatus(r, e.target.value)}>
+                  <td className="p-3.5">
+                    <select
+                      aria-label={`Participation status for ${r.student.name}, ${r.event.name}`}
+                      disabled={b}
+                      className="admin-field !w-auto !py-1.5 text-xs"
+                      value={r.participation}
+                      onChange={(e) => changeStatus(r, e.target.value)}
+                    >
                       {PARTICIPATION.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
                     </select>
-                    {b && <span role="status" className="ml-2 text-xs text-slate-500">Saving…</span>}
+                    {b && <span role="status" className="ml-2 text-xs text-cyan">Saving…</span>}
                   </td>
-                  <td className="p-3">
-                    {!c && r.participation !== 'completed' && <span className="text-slate-400">Available after Completed</span>}
-                    {!c && r.participation === 'completed' && <button type="button" disabled={b} onClick={() => issue(r)} className="btn btn-dark btn-sm">Generate and send</button>}
+                  <td className="p-3.5">
+                    {!c && r.participation !== 'completed' && (
+                      <span className="text-xs text-mutedgrey">Available after Completed</span>
+                    )}
+                    {!c && r.participation === 'completed' && (
+                      <button type="button" disabled={b} onClick={() => issue(r)} className="btn-primary !px-3 !py-1.5 text-xs">
+                        Generate and send
+                      </button>
+                    )}
                     {c && (
                       <div className="space-y-1.5">
-                        <span className={`badge ${certTone[c.emailStatus]}`}>{certLabel[c.emailStatus]}</span>
-                        <p className="font-mono text-xs text-slate-500">{c.certificateId}</p>
-                        {c.emailedAt && <p className="text-xs text-slate-500">Sent {fmtDate(c.emailedAt)}{c.resendCount ? ` (resent ${c.resendCount}×)` : ''}</p>}
-                        {c.emailStatus === 'failed' && c.lastError && <p className="max-w-[16rem] text-xs text-red-600">{c.lastError}</p>}
+                        <span className={`badge ${EMAIL_BADGE[c.emailStatus]}`}>{certLabel[c.emailStatus]}</span>
+                        <p className="font-mono text-xs text-softwhite/80">{c.certificateId}</p>
+                        {c.emailedAt && (
+                          <p className="text-[11px] text-mutedgrey">
+                            Sent {fmtDate(c.emailedAt)}{c.resendCount ? ` (resent ${c.resendCount}×)` : ''}
+                          </p>
+                        )}
+                        {c.emailStatus === 'failed' && c.lastError && (
+                          <p className="max-w-[16rem] text-xs text-rose-300">{c.lastError}</p>
+                        )}
                         {r.participation !== 'completed' ? (
-                          <p className="text-xs text-amber-700">Status changed from Completed. Set it back to Completed to download or resend.</p>
+                          <p className="text-xs text-amber-300">Status changed from Completed. Set it back to Completed to download or resend.</p>
                         ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            <button type="button" disabled={b} onClick={() => download(r)} className="btn btn-outline-dark btn-sm !px-2.5 !py-1">Download PDF</button>
-                            <button type="button" disabled={b || c.emailStatus === 'sending'} onClick={() => resend(r)} className="btn btn-outline-dark btn-sm !px-2.5 !py-1">{c.emailStatus === 'failed' ? 'Retry email' : c.emailStatus === 'pending' ? 'Send email' : 'Resend'}</button>
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            <button type="button" disabled={b} onClick={() => download(r)} className="btn-admin-ghost !px-2.5 !py-1 text-[11px]">
+                              Download PDF
+                            </button>
+                            <button type="button" disabled={b || c.emailStatus === 'sending'} onClick={() => resend(r)} className="btn-admin-ghost !px-2.5 !py-1 text-[11px]">
+                              {c.emailStatus === 'failed' ? 'Retry email' : c.emailStatus === 'pending' ? 'Send email' : 'Resend'}
+                            </button>
                           </div>
                         )}
                       </div>
@@ -302,9 +363,13 @@ export default function Registrations() {
       </div>
 
       <div className="flex items-center justify-between">
-        <button type="button" className="btn btn-outline-dark btn-sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Previous</button>
-        <span className="text-sm text-slate-500">Page {data.page || page} of {data.pages || 1}</span>
-        <button type="button" className="btn btn-outline-dark btn-sm" disabled={page >= (data.pages || 1) || loading} onClick={() => setPage((p) => p + 1)}>Next</button>
+        <button type="button" className="btn-admin-ghost" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+          Previous
+        </button>
+        <span className="font-mono text-xs text-mutedgrey">Page {data.page || page} of {data.pages || 1}</span>
+        <button type="button" className="btn-admin-ghost" disabled={page >= (data.pages || 1) || loading} onClick={() => setPage((p) => p + 1)}>
+          Next
+        </button>
       </div>
 
       {inspectRow && (

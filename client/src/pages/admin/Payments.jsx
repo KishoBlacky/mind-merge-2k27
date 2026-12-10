@@ -3,30 +3,15 @@ import { admin } from '../../lib/api';
 import { fmtDate, inr } from '../../lib/format';
 import { useToast } from '../../Toast';
 import PaymentInspectModal from './PaymentInspectModal';
+import { EMAIL_TEXT_TONE, PAY_BADGE, TX_BADGE } from './adminTheme';
 
-const badgeTone = {
-  APPROVED: 'bg-emerald-100 text-emerald-800',
-  REJECTED: 'bg-red-100 text-red-700',
-  'MANUAL REVIEW': 'bg-amber-100 text-amber-800',
-};
-
-const txTone = {
-  SUCCESS: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  FAILED: 'bg-red-50 text-red-700 border-red-200',
-  INVALID: 'bg-red-50 text-red-700 border-red-200',
-  AMOUNT_MISMATCH: 'bg-red-50 text-red-700 border-red-200',
-  UNVERIFIED: 'bg-slate-100 text-slate-700 border-slate-200',
-};
-
-const emailTone = {
-  sent: 'text-emerald-700',
-  failed: 'text-red-600',
-  pending: 'text-slate-500',
-};
-
-export default function Payments() {
+export default function Payments({
+  fixedStatus = '',
+  title = 'Payment Verification & Review',
+  eyebrow = 'Verification Queue',
+}) {
   const toast = useToast();
-  const [filters, setFilters] = useState({ search: '', category: '', status: '' });
+  const [filters, setFilters] = useState({ search: '', category: '', status: fixedStatus });
   const [debounced, setDebounced] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0, pages: 1 });
@@ -37,11 +22,17 @@ export default function Payments() {
   const reqId = useRef(0);
 
   useEffect(() => {
+    setPage(1);
+    setFilters((f) => ({ ...f, status: fixedStatus }));
+  }, [fixedStatus]);
+
+  useEffect(() => {
     const t = setTimeout(() => setDebounced(filters.search), 300);
     return () => clearTimeout(t);
   }, [filters.search]);
 
-  const queryKey = JSON.stringify({ ...filters, search: debounced });
+  const effectiveStatus = fixedStatus || filters.status;
+  const queryKey = JSON.stringify({ search: debounced, category: filters.category, status: effectiveStatus });
 
   const load = useCallback(async () => {
     const id = ++reqId.current;
@@ -116,151 +107,156 @@ export default function Payments() {
     setInspecting(updated);
   };
 
-  const sel = 'light-field !py-1.5 text-sm';
   const pageSize = 25;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-5">
+      <div className="admin-panel flex flex-wrap items-end justify-between gap-4 p-5">
         <div>
-          <h1 className="text-2xl font-bold">Payment Verification &amp; Review</h1>
-          <p className="text-sm text-slate-500">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan">{eyebrow}</p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white">{title}</h1>
+          <p className="mt-0.5 text-sm text-softwhite/70">
             {loading ? 'Loading…' : `${data.total} payment submission${data.total === 1 ? '' : 's'}`}
           </p>
         </div>
-        <button type="button" className="btn btn-outline-dark btn-sm" onClick={load}>Refresh</button>
+        <button type="button" className="btn-admin-ghost" onClick={load}>Refresh</button>
       </div>
 
-      <div className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={`admin-panel grid gap-2.5 p-3.5 sm:grid-cols-2 ${fixedStatus ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
         <label className="lg:col-span-2"><span className="sr-only">Search by name, registration ID or UTR</span>
           <input
             type="search"
-            className={sel}
+            className="admin-field"
             placeholder="Search participant name, email, Registration ID, Payment ID, or UTR"
             value={filters.search}
             onChange={setFilter('search')}
           />
         </label>
         <label><span className="sr-only">Category</span>
-          <select className={sel} value={filters.category} onChange={setFilter('category')}>
+          <select className="admin-field" value={filters.category} onChange={setFilter('category')}>
             <option value="">All categories (UG &amp; PG)</option>
             <option value="UG">UG only (₹100)</option>
             <option value="PG">PG only (₹150)</option>
           </select>
         </label>
-        <label><span className="sr-only">Registration status</span>
-          <select className={sel} value={filters.status} onChange={setFilter('status')}>
-            <option value="">All statuses</option>
-            <option value="APPROVED">APPROVED</option>
-            <option value="REJECTED">REJECTED</option>
-            <option value="MANUAL REVIEW">MANUAL REVIEW</option>
-          </select>
-        </label>
+        {!fixedStatus && (
+          <label><span className="sr-only">Registration status</span>
+            <select className="admin-field" value={filters.status} onChange={setFilter('status')}>
+              <option value="">All statuses</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="REJECTED">REJECTED</option>
+              <option value="MANUAL REVIEW">MANUAL REVIEW</option>
+            </select>
+          </label>
+        )}
       </div>
 
       {error && (
-        <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">
-          {error} <button type="button" className="underline" onClick={load}>Try again</button>
+        <div role="alert" className="admin-panel border-rose-500/40 bg-rose-950/40 p-4 text-sm text-rose-200">
+          {error} <button type="button" className="ml-2 font-semibold text-cyan underline" onClick={load}>Try again</button>
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="admin-table-wrap">
         <table className="w-full min-w-[1400px] text-left text-sm">
           <caption className="sr-only">Student payment verification records</caption>
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+          <thead className="border-b border-white/10 bg-[#080B1C]/70 text-xs uppercase tracking-wider text-mutedgrey">
             <tr>
-              <th scope="col" className="p-3">S.No</th>
-              <th scope="col" className="p-3">Registration ID</th>
-              <th scope="col" className="p-3">Participant Name</th>
-              <th scope="col" className="p-3">Email Address</th>
-              <th scope="col" className="p-3">Mobile Number</th>
-              <th scope="col" className="p-3">Category</th>
-              <th scope="col" className="p-3">Expected Amount</th>
-              <th scope="col" className="p-3">Submitted UTR</th>
-              <th scope="col" className="p-3">Payment Screenshot</th>
-              <th scope="col" className="p-3">Verification Status</th>
-              <th scope="col" className="p-3">Registration Status</th>
-              <th scope="col" className="p-3">Submission Date</th>
-              <th scope="col" className="p-3 text-right">Action</th>
+              <th scope="col" className="p-3.5">S.No</th>
+              <th scope="col" className="p-3.5">Registration ID</th>
+              <th scope="col" className="p-3.5">Participant Name</th>
+              <th scope="col" className="p-3.5">Email Address</th>
+              <th scope="col" className="p-3.5">Mobile Number</th>
+              <th scope="col" className="p-3.5">Category</th>
+              <th scope="col" className="p-3.5">Expected Amount</th>
+              <th scope="col" className="p-3.5">Submitted UTR</th>
+              <th scope="col" className="p-3.5">Payment Screenshot</th>
+              <th scope="col" className="p-3.5">Verification Status</th>
+              <th scope="col" className="p-3.5">Registration Status</th>
+              <th scope="col" className="p-3.5">Submission Date</th>
+              <th scope="col" className="p-3.5 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className={loading ? 'opacity-50' : ''}>
+          <tbody className={`divide-y divide-white/[0.06] ${loading ? 'opacity-50' : ''}`}>
             {!loading && data.items.length === 0 && (
-              <tr><td colSpan={13} className="p-10 text-center text-slate-500">No payment submissions match these filters.</td></tr>
+              <tr><td colSpan={13} className="p-12 text-center text-mutedgrey">No payment submissions match these filters.</td></tr>
             )}
             {data.items.map((p, idx) => {
               const sno = (page - 1) * pageSize + idx + 1;
               const isBusy = busyId === p.id;
               const emailState = p.emailNotification?.status || 'pending';
               return (
-                <tr key={p.id} className="border-t border-slate-100 align-top">
-                  <td className="p-3 font-mono text-xs text-slate-500">{sno}</td>
-                  <td className="p-3">
+                <tr key={p.id} className="align-top transition hover:bg-white/[0.03]">
+                  <td className="p-3.5 font-mono text-xs text-mutedgrey">{sno}</td>
+                  <td className="p-3.5">
                     {p.registrationIds?.length > 0 ? (
                       <div className="space-y-0.5">
                         {p.registrationIds.map((rid) => (
-                          <p key={rid} className="font-mono text-xs font-bold text-slate-800">{rid}</p>
+                          <p key={rid} className="font-mono text-xs font-bold text-cyan">{rid}</p>
                         ))}
                       </div>
                     ) : (
-                      <span className="font-mono text-xs text-slate-500">{p.paymentId}</span>
+                      <span className="font-mono text-xs text-mutedgrey">{p.paymentId}</span>
                     )}
                   </td>
-                  <td className="p-3">
-                    <p className="font-semibold text-slate-900">{p.student?.name || '—'}</p>
-                    <p className="font-mono text-[11px] text-slate-500">{p.student?.rollNumber}</p>
+                  <td className="p-3.5">
+                    <p className="font-semibold text-white">{p.student?.name || '—'}</p>
+                    <p className="font-mono text-[11px] text-mutedgrey">{p.student?.rollNumber}</p>
                   </td>
-                  <td className="p-3 text-xs text-slate-700 break-all">{p.student?.email || '—'}</td>
-                  <td className="p-3 font-mono text-xs text-slate-700">{p.student?.mobileNumber || '—'}</td>
-                  <td className="p-3"><span className="badge bg-slate-100 text-slate-800">{p.category}</span></td>
-                  <td className="p-3">
-                    <p className="font-bold text-slate-900">{inr(p.expectedAmount ?? p.amount)}</p>
+                  <td className="p-3.5 text-xs text-softwhite/85 break-all">{p.student?.email || '—'}</td>
+                  <td className="p-3.5 font-mono text-xs text-softwhite/85">{p.student?.mobileNumber || '—'}</td>
+                  <td className="p-3.5">
+                    <span className="badge border border-white/15 bg-white/10 text-white">{p.category}</span>
+                  </td>
+                  <td className="p-3.5">
+                    <p className="font-mono font-bold text-white">{inr(p.expectedAmount ?? p.amount)}</p>
                     {p.verifiedTransactionAmount !== null && p.verifiedTransactionAmount !== undefined && (
-                      <p className="text-[11px] text-slate-500">Verified: {inr(p.verifiedTransactionAmount)}</p>
+                      <p className="text-[11px] text-emerald-300">Verified: {inr(p.verifiedTransactionAmount)}</p>
                     )}
                   </td>
-                  <td className="p-3 font-mono text-xs font-semibold text-royal">{p.submittedUtr || p.transactionId || '—'}
+                  <td className="p-3.5 font-mono text-xs font-semibold text-cyan">
+                    {p.submittedUtr || p.transactionId || '—'}
                     {p.receipt?.receiptNumber && (
-                      <p className="mt-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+                      <p className="mt-1 font-mono text-[11px] font-semibold text-emerald-300">
                         Receipt: {p.receipt.receiptNumber}
                       </p>
                     )}
                   </td>
-                  <td className="p-3">
+                  <td className="p-3.5">
                     {p.hasScreenshot ? (
                       <button
                         type="button"
                         onClick={() => setInspecting(p)}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-royal hover:bg-slate-50"
+                        className="btn-admin-ghost !px-2.5 !py-1 text-[11px]"
                       >
                         View screenshot
                       </button>
                     ) : (
-                      <span className="text-xs text-slate-400">No file</span>
+                      <span className="text-xs text-mutedgrey">No file</span>
                     )}
                   </td>
-                  <td className="p-3 space-y-1">
-                    <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${txTone[p.transactionStatus] || txTone.UNVERIFIED}`}>
+                  <td className="p-3.5 space-y-1">
+                    <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${TX_BADGE[p.transactionStatus] || TX_BADGE.UNVERIFIED}`}>
                       {p.transactionStatus || 'UNVERIFIED'}
                     </span>
-                    <p className="text-[11px] text-slate-500">{p.verificationSource}</p>
-                    <p className={`text-[11px] font-medium ${emailTone[emailState] || 'text-slate-500'}`}>
+                    <p className="text-[11px] text-mutedgrey">{p.verificationSource}</p>
+                    <p className={`text-[11px] font-medium ${EMAIL_TEXT_TONE[emailState] || 'text-mutedgrey'}`}>
                       Email: {emailState}{p.emailNotification?.retryCount ? ` (retries: ${p.emailNotification.retryCount})` : ''}
                     </p>
                   </td>
-                  <td className="p-3">
-                    <span className={`badge ${badgeTone[p.status] || 'bg-slate-100 text-slate-700'}`}>{p.status}</span>
+                  <td className="p-3.5">
+                    <span className={`badge ${PAY_BADGE[p.status] || PAY_BADGE.pending}`}>{p.status}</span>
                     {p.status === 'REJECTED' && p.rejectionReason && (
-                      <p className="mt-1 max-w-[13rem] text-xs text-red-600">{p.rejectionReason}</p>
+                      <p className="mt-1 max-w-[13rem] text-xs text-rose-300">{p.rejectionReason}</p>
                     )}
                     {p.verifiedAt && (
-                      <p className="mt-1 text-[11px] text-slate-500">{fmtDate(p.verifiedAt)}</p>
+                      <p className="mt-1 text-[11px] text-mutedgrey">{fmtDate(p.verifiedAt)}</p>
                     )}
                   </td>
-                  <td className="p-3 text-xs text-slate-600">{fmtDate(p.submittedAt)}</td>
-                  <td className="p-3 text-right">
+                  <td className="p-3.5 font-mono text-xs text-mutedgrey">{fmtDate(p.submittedAt)}</td>
+                  <td className="p-3.5 text-right">
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      <button type="button" onClick={() => setInspecting(p)} className="btn btn-outline-dark btn-sm !px-2.5 !py-1">
+                      <button type="button" onClick={() => setInspecting(p)} className="btn-admin-ghost !px-2.5 !py-1 text-[11px]">
                         Inspect
                       </button>
                       {p.status === 'MANUAL REVIEW' && (
@@ -269,7 +265,7 @@ export default function Payments() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => quickApprove(p)}
-                            className="btn btn-sm !px-2.5 !py-1 bg-emerald-600 text-white hover:bg-emerald-700"
+                            className="inline-flex items-center rounded-xl bg-emerald-500/85 px-2.5 py-1 text-[11px] font-bold text-night transition hover:bg-emerald-400 disabled:opacity-50"
                           >
                             Approve
                           </button>
@@ -277,7 +273,7 @@ export default function Payments() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => setInspecting(p)}
-                            className="btn btn-sm !px-2.5 !py-1 bg-red-600 text-white hover:bg-red-700"
+                            className="inline-flex items-center rounded-xl bg-rose-500/85 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rose-500 disabled:opacity-50"
                           >
                             Reject
                           </button>
@@ -288,7 +284,7 @@ export default function Payments() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => quickManualReview(p)}
-                          className="btn btn-outline-dark btn-sm !px-2.5 !py-1"
+                          className="btn-admin-ghost !px-2.5 !py-1 text-[11px]"
                         >
                           Manual Review
                         </button>
@@ -298,7 +294,7 @@ export default function Payments() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => admin.downloadReceipt(p.id).catch((e) => toast(e.message, 'error'))}
-                          className="btn btn-outline-dark btn-sm !px-2.5 !py-1"
+                          className="btn-admin-ghost !border-emerald-400/35 !px-2.5 !py-1 text-[11px] !text-emerald-300 hover:!bg-emerald-500/15"
                         >
                           Receipt PDF
                         </button>
@@ -308,7 +304,7 @@ export default function Payments() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => retryEmail(p)}
-                          className="btn btn-sm !px-2.5 !py-1 bg-amber-500 text-night hover:bg-amber-600"
+                          className="inline-flex items-center rounded-xl bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-night transition hover:bg-amber-300 disabled:opacity-50"
                         >
                           {p.status === 'APPROVED' ? 'Resend Receipt' : 'Retry Email'}
                         </button>
@@ -323,9 +319,13 @@ export default function Payments() {
       </div>
 
       <div className="flex items-center justify-between">
-        <button type="button" className="btn btn-outline-dark btn-sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Previous</button>
-        <span className="text-sm text-slate-500">Page {data.page || page} of {data.pages || 1}</span>
-        <button type="button" className="btn btn-outline-dark btn-sm" disabled={page >= (data.pages || 1) || loading} onClick={() => setPage((p) => p + 1)}>Next</button>
+        <button type="button" className="btn-admin-ghost" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+          Previous
+        </button>
+        <span className="font-mono text-xs text-mutedgrey">Page {data.page || page} of {data.pages || 1}</span>
+        <button type="button" className="btn-admin-ghost" disabled={page >= (data.pages || 1) || loading} onClick={() => setPage((p) => p + 1)}>
+          Next
+        </button>
       </div>
 
       {inspecting && (

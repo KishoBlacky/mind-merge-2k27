@@ -18,6 +18,9 @@ import Overview from './pages/admin/Overview';
 import Registrations from './pages/admin/Registrations';
 import Payments from './pages/admin/Payments';
 import EventsAdmin from './pages/admin/EventsAdmin';
+import CertificateManagement from './pages/admin/CertificateManagement';
+import EmailManagement from './pages/admin/EmailManagement';
+import Reports from './pages/admin/Reports';
 import Account from './pages/admin/Account';
 
 function PublicLayout() {
@@ -64,7 +67,30 @@ export default function App() {
         <Route index element={<Overview />} />
         <Route path="registrations" element={<Registrations />} />
         <Route path="payments" element={<Payments />} />
+        <Route
+          path="approved"
+          element={
+            <Payments
+              fixedStatus="APPROVED"
+              eyebrow="Verified Participants"
+              title="Approved Registrations"
+            />
+          }
+        />
+        <Route
+          path="rejected"
+          element={
+            <Payments
+              fixedStatus="REJECTED"
+              eyebrow="Declined & Flagged"
+              title="Rejected Registrations"
+            />
+          }
+        />
         <Route path="events" element={<EventsAdmin />} />
+        <Route path="certificates" element={<CertificateManagement />} />
+        <Route path="emails" element={<EmailManagement />} />
+        <Route path="reports" element={<Reports />} />
         <Route path="account" element={<Account />} />
       </Route>
     </Routes>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { QRCodeSVG } from 'qrcode.react';
 import { useData } from '../DataContext.jsx';
 import { api, ApiError } from '../lib/api.js';
 import { validateRegistration, validateScreenshotFile } from '../lib/validate.js';
@@ -89,7 +88,6 @@ export default function Register() {
   const [launchingAppId, setLaunchingAppId] = useState('');
   const [unavailableApp, setUnavailableApp] = useState(null);
   const [upiNotice, setUpiNotice] = useState({ type: '', text: '' });
-  const [completionChoice, setCompletionChoice] = useState(null); // null | 'completed' | 'not_completed'
 
   const preselected = useRef(false);
   const errorRef = useRef(null);
@@ -167,7 +165,6 @@ export default function Register() {
     setLaunchingAppId('');
     setUnavailableApp(null);
     setUpiNotice({ type: '', text: '' });
-    setCompletionChoice(null);
     setFormError('');
     setForm((f) => ({
       ...f,
@@ -259,7 +256,6 @@ export default function Register() {
       setPaymentInitiated(true);
       setSelectedAppId('');
       setLaunchingAppId('');
-      setCompletionChoice((prev) => (prev === 'completed' ? 'completed' : null));
     } catch (err) {
       const msg = err.message || 'Unable to prepare UPI payment options. Please try again.';
       setUpiNotice({ type: 'error', text: msg });
@@ -279,7 +275,7 @@ export default function Register() {
     if (browserEnv.platform === 'desktop') {
       setUpiNotice({
         type: 'info',
-        text: `${app.name} selected — Desktop browsers cannot launch mobile UPI apps directly. Scan the dynamic UPI QR code below using ${app.name}, copy ${merchantUpiId}, or choose Payment Completed once paid.`,
+        text: `${app.name} selected — Desktop browsers cannot launch mobile UPI apps directly. Copy ${merchantUpiId} to pay from your mobile UPI app, then enter your Transaction ID / UTR and upload your payment screenshot below.`,
       });
       return;
     }
@@ -303,7 +299,7 @@ export default function Register() {
         setLaunchingAppId('');
         setUpiNotice({
           type: 'info',
-          text: `Returned from ${app.name}. Confirm whether your payment succeeded below, then enter your UTR and upload your screenshot.`,
+          text: `Returned from ${app.name}. Enter your Transaction ID / UTR and upload your payment screenshot below.`,
         });
       }
     };
@@ -348,7 +344,7 @@ export default function Register() {
     if (!standardUpiUri) return;
     setUpiNotice({
       type: 'info',
-      text: 'Opening your device’s default UPI app chooser. After paying, confirm Payment Completed below and enter your UTR.',
+      text: 'Opening your device’s default UPI app chooser. After paying, enter your Transaction ID / UTR and upload your payment screenshot below.',
     });
   };
 
@@ -372,17 +368,6 @@ export default function Register() {
     e.preventDefault();
     if (submitting || initiatingPayment || launchingAppId) return;
     setFormError('');
-
-    if (paymentEnabled && completionChoice !== 'completed') {
-      const msg =
-        completionChoice === 'not_completed'
-          ? 'Complete your UPI payment first, then choose "Payment Completed" to submit your UTR and screenshot.'
-          : 'Click "Proceed to Pay" and confirm "Payment Completed" before submitting your registration.';
-      setFormError(msg);
-      toast(msg, 'error');
-      setTimeout(() => errorRef.current?.focus(), 0);
-      return;
-    }
 
     const v = validateRegistration(form, { paymentEnabled, maxUploadMb, screenshotFile });
     setErrors(v);
@@ -572,7 +557,6 @@ export default function Register() {
                   setSelectedAppId('');
                   setLaunchingAppId('');
                   setUnavailableApp(null);
-                  setCompletionChoice(null);
                   setUpiNotice({ type: '', text: '' });
                 }}
               >
@@ -1030,181 +1014,100 @@ export default function Register() {
                       {upiNotice.text}
                     </div>
                   )}
+                </div>
+              )}
 
-                  {/* Step C: Dynamic UPI QR Code (Desktop default & instant scan fallback) */}
-                  {paymentInitiated && standardUpiUri && (
-                    <div className="rounded-2xl border border-white/15 bg-midnight/85 p-5 text-center">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3 text-left">
-                        <div>
-                          <h3 className="font-display text-sm font-bold text-white">
-                            {browserEnv.platform === 'desktop'
-                              ? selectedAppName
-                                ? `Scan QR with ${selectedAppName}`
-                                : 'Dynamic UPI QR Code'
-                              : 'Dynamic UPI QR Fallback'}
-                          </h3>
-                          <p className="text-[11px] text-mutedgrey">
-                            Pay {inr(fee)} to {merchantUpiId}
-                            {paymentIntent?.registrationId ? ` · Ref ${paymentIntent.registrationId}` : ''}
-                          </p>
+              {paymentEnabled && (
+                <div className="space-y-4 rounded-2xl border border-white/15 bg-midnight/85 p-4">
+                  <div className="rounded-xl border border-white/10 bg-space/70 p-3 text-xs leading-relaxed text-softwhite/85">
+                    <p className="font-display text-xs font-bold uppercase tracking-wider text-cyan">
+                      Submit Transaction Proof
+                    </p>
+                    <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+                      <li>
+                        Verify you paid{' '}
+                        <strong className="text-vibrant">{fee !== null ? inr(fee) : 'the applicable registration amount'}</strong>
+                        {merchantUpiId ? (
+                          <>
+                            {' '}to <code className="font-mono text-white">{merchantUpiId}</code>
+                          </>
+                        ) : null}
+                        .
+                      </li>
+                      <li>
+                        Enter your 6–30 character <strong className="text-white">Transaction ID / UTR</strong> below.
+                      </li>
+                      <li>
+                        Upload your payment screenshot (<strong className="text-white">JPG, JPEG or PNG</strong>, maximum{' '}
+                        {maxUploadMb} MB).
+                      </li>
+                    </ol>
+                  </div>
+
+                  <div>
+                    <label htmlFor="transactionRef" className="mb-1.5 block text-sm font-semibold text-softwhite">
+                      Transaction ID / UTR
+                    </label>
+                    <input
+                      id="transactionRef"
+                      name="transactionRef"
+                      className={`field font-mono ${errors.transactionRef ? 'field-error' : ''}`}
+                      value={form.transactionRef}
+                      onChange={set('transactionRef')}
+                      onBlur={blur('transactionRef')}
+                      aria-invalid={!!errors.transactionRef}
+                      placeholder="e.g. 412345678901"
+                      autoComplete="off"
+                    />
+                    {errors.transactionRef && (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-rose-300">
+                        {errors.transactionRef}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="screenshot" className="mb-1.5 block text-sm font-semibold text-softwhite">
+                      Payment screenshot{' '}
+                      <span className="font-normal text-mutedgrey">(JPG, JPEG, PNG · max {maxUploadMb} MB)</span>
+                    </label>
+                    <input
+                      ref={fileInputRef}
+                      id="screenshot"
+                      name="screenshot"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                      onChange={handleFileChange}
+                      aria-invalid={!!errors.screenshot}
+                      className="block w-full cursor-pointer rounded-xl border border-white/15 bg-space/90 text-sm text-softwhite file:mr-3 file:cursor-pointer file:rounded-l-xl file:border-0 file:bg-electric file:px-3.5 file:py-2.5 file:text-xs file:font-semibold file:uppercase file:tracking-wider file:text-white hover:file:bg-cyan hover:file:text-midnight"
+                    />
+                    {errors.screenshot && (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-rose-300">
+                        {errors.screenshot}
+                      </p>
+                    )}
+
+                    {screenshotFile && screenshotPreview && (
+                      <div className="mt-3 flex items-center gap-3 rounded-xl border border-cyan/30 bg-space/90 p-2.5">
+                        <img
+                          src={screenshotPreview}
+                          alt="Selected payment screenshot preview"
+                          className="h-16 w-16 rounded-lg border border-white/15 object-cover"
+                        />
+                        <div className="min-w-0 flex-1 text-xs">
+                          <p className="truncate font-semibold text-white">{screenshotFile.name}</p>
+                          <p className="text-mutedgrey">{(screenshotFile.size / 1024).toFixed(1)} KB</p>
                         </div>
-                        <span className="rounded-full border border-cyan/30 bg-cyan/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-cyan">
-                          INR {fee}
-                        </span>
-                      </div>
-
-                      <div className="mt-4 flex justify-center">
-                        <div className="rounded-2xl bg-white p-3 shadow-lg">
-                          <QRCodeSVG
-                            value={standardUpiUri}
-                            size={208}
-                            level="M"
-                            includeMargin
-                            aria-label={`${categoryFeeHeading} dynamic UPI QR code for ${merchantUpiId}`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Step D: Payment Return Confirmation Prompt */}
-                  {paymentInitiated && (
-                    <div className="space-y-4 rounded-2xl border border-neon/35 bg-midnight/85 p-5">
-                      <div>
-                        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan">
-                          PAYMENT VERIFICATION STEP
-                        </p>
-                        <h3 className="mt-1 font-display text-base font-bold text-white">
-                          Have you completed your payment?
-                        </h3>
-                        <p className="mt-1 text-xs text-mutedgrey">
-                          Opening a UPI app never confirms payment automatically. Select below once paid to submit your UTR and screenshot for verification.
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
                         <button
                           type="button"
-                          onClick={() => setCompletionChoice('completed')}
-                          className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                            completionChoice === 'completed'
-                              ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100 shadow-[0_0_18px_rgba(16,185,129,0.25)]'
-                              : 'border-white/15 bg-space/80 text-softwhite hover:border-emerald-400/50 hover:text-white'
-                          }`}
+                          onClick={clearFile}
+                          className="rounded-lg border border-white/20 bg-midnight px-2.5 py-1 text-xs font-semibold text-softwhite hover:border-rose-400 hover:text-rose-200"
                         >
-                          Payment Completed
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCompletionChoice('not_completed')}
-                          className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                            completionChoice === 'not_completed'
-                              ? 'border-amber-400 bg-amber-500/20 text-amber-100'
-                              : 'border-white/15 bg-space/80 text-softwhite hover:border-amber-400/50 hover:text-white'
-                          }`}
-                        >
-                          Payment Not Completed
+                          Remove
                         </button>
                       </div>
-
-                      {completionChoice === 'not_completed' && (
-                        <div className="rounded-xl border border-amber-400/35 bg-amber-950/40 p-3 text-xs leading-relaxed text-amber-100">
-                          No worries! Select one of the UPI apps above, scan the dynamic QR code, or copy{' '}
-                          <code className="font-mono font-bold text-white">{merchantUpiId}</code> to pay{' '}
-                          <strong>{inr(fee)}</strong>. Once done, click <strong>Payment Completed</strong>.
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Step E: UTR + Payment Screenshot (only once Payment Completed is selected) */}
-                  {completionChoice === 'completed' && (
-                    <div className="space-y-4 rounded-2xl border border-white/15 bg-midnight/85 p-4">
-                      <div className="rounded-xl border border-white/10 bg-space/70 p-3 text-xs leading-relaxed text-softwhite/85">
-                        <p className="font-display text-xs font-bold uppercase tracking-wider text-cyan">
-                          Submit Transaction Proof
-                        </p>
-                        <ol className="mt-1.5 list-decimal space-y-1 pl-4">
-                          <li>
-                            Verify you paid <strong className="text-vibrant">{inr(fee)}</strong> to{' '}
-                            <code className="font-mono text-white">{merchantUpiId}</code>.
-                          </li>
-                          <li>
-                            Enter your 6–30 character <strong className="text-white">Transaction ID / UTR</strong> below.
-                          </li>
-                          <li>
-                            Upload your payment screenshot (<strong className="text-white">JPG, JPEG, or PNG</strong>, max{' '}
-                            {maxUploadMb} MB).
-                          </li>
-                        </ol>
-                      </div>
-
-                      <div>
-                        <label htmlFor="transactionRef" className="mb-1.5 block text-sm font-semibold text-softwhite">
-                          Transaction ID / UTR
-                        </label>
-                        <input
-                          id="transactionRef"
-                          name="transactionRef"
-                          className={`field font-mono ${errors.transactionRef ? 'field-error' : ''}`}
-                          value={form.transactionRef}
-                          onChange={set('transactionRef')}
-                          onBlur={blur('transactionRef')}
-                          aria-invalid={!!errors.transactionRef}
-                          placeholder="e.g. 412345678901"
-                          autoComplete="off"
-                        />
-                        {errors.transactionRef && (
-                          <p role="alert" className="mt-1.5 text-xs font-medium text-rose-300">
-                            {errors.transactionRef}
-                          </p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label htmlFor="screenshot" className="mb-1.5 block text-sm font-semibold text-softwhite">
-                          Payment screenshot{' '}
-                          <span className="font-normal text-mutedgrey">(JPG, JPEG, PNG · max {maxUploadMb} MB)</span>
-                        </label>
-                        <input
-                          ref={fileInputRef}
-                          id="screenshot"
-                          name="screenshot"
-                          type="file"
-                          accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                          onChange={handleFileChange}
-                          aria-invalid={!!errors.screenshot}
-                          className="block w-full cursor-pointer rounded-xl border border-white/15 bg-space/90 text-sm text-softwhite file:mr-3 file:cursor-pointer file:rounded-l-xl file:border-0 file:bg-electric file:px-3.5 file:py-2.5 file:text-xs file:font-semibold file:uppercase file:tracking-wider file:text-white hover:file:bg-cyan hover:file:text-midnight"
-                        />
-                        {errors.screenshot && (
-                          <p role="alert" className="mt-1.5 text-xs font-medium text-rose-300">
-                            {errors.screenshot}
-                          </p>
-                        )}
-
-                        {screenshotFile && screenshotPreview && (
-                          <div className="mt-3 flex items-center gap-3 rounded-xl border border-cyan/30 bg-space/90 p-2.5">
-                            <img
-                              src={screenshotPreview}
-                              alt="Selected payment screenshot preview"
-                              className="h-16 w-16 rounded-lg border border-white/15 object-cover"
-                            />
-                            <div className="min-w-0 flex-1 text-xs">
-                              <p className="truncate font-semibold text-white">{screenshotFile.name}</p>
-                              <p className="text-mutedgrey">{(screenshotFile.size / 1024).toFixed(1)} KB</p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={clearFile}
-                              className="rounded-lg border border-white/20 bg-midnight px-2.5 py-1 text-xs font-semibold text-softwhite hover:border-rose-400 hover:text-rose-200"
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1240,22 +1143,20 @@ export default function Register() {
             )}
           </AnimatePresence>
 
-          {(!paymentEnabled || completionChoice === 'completed') && (
-            <button
-              type="submit"
-              disabled={submitting || initiatingPayment || Boolean(launchingAppId)}
-              className="btn-primary w-full py-4 text-base uppercase tracking-wider"
-            >
-              {submitting ? (
-                <>
-                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-midnight/30 border-t-midnight" />{' '}
-                  Submitting…
-                </>
-              ) : (
-                `Submit registration & payment${form.events.length > 1 ? ` (${form.events.length} events)` : ''}`
-              )}
-            </button>
-          )}
+          <button
+            type="submit"
+            disabled={submitting || initiatingPayment || Boolean(launchingAppId)}
+            className="btn-primary w-full py-4 text-base uppercase tracking-wider"
+          >
+            {submitting ? (
+              <>
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-midnight/30 border-t-midnight" />{' '}
+                Submitting…
+              </>
+            ) : (
+              `Submit registration & payment${form.events.length > 1 ? ` (${form.events.length} events)` : ''}`
+            )}
+          </button>
         </div>
       </form>
     </PageShell>

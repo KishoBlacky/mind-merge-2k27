@@ -4,7 +4,8 @@ const { Student, Payment, Event, Registration, ParticipationStatus } = require('
 const { asyncHandler, AppError, isDuplicateKey } = require('../utils/helpers');
 const sch = require('../utils/schemas');
 const { requireAdmin, requireRole } = require('../middleware/auth');
-const { resolveScreenshotPath, fetchCloudScreenshotBuffer } = require('../middleware/upload');
+const { resolveScreenshotPath, fetchCloudScreenshotBuffer, uploadCertificateTemplateMiddleware } = require('../middleware/upload');
+const certManager = require('../services/certificateDistributionService');
 const { listRegistrations, getStats, hydrate } = require('../services/adminQueries');
 const {
   listPayments,
@@ -279,6 +280,152 @@ router.get(
       'Cache-Control': 'private, no-store',
     });
     res.send(pdf);
+  })
+);
+
+// ── Certificate Template & Automated Bulk Distribution ─────
+router.get('/certificates-manager/status', asyncHandler(async (req, res) => res.json(await certManager.getLiveStatus())));
+
+router.get(
+  '/certificates-manager/template/pdf',
+  asyncHandler(async (req, res) => {
+    const active = await certManager.getActiveTemplateBuffer();
+    if (!active || !active.pdfBuffer) throw new AppError(404, 'No certificate PDF template has been uploaded yet.');
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${active.template.originalFilename}"`,
+      'Content-Length': active.pdfBuffer.length,
+      'Cache-Control': 'private, no-store',
+    });
+    res.send(active.pdfBuffer);
+  })
+);
+
+router.post(
+  '/certificates-manager/template/upload',
+  uploadCertificateTemplateMiddleware,
+  asyncHandler(async (req, res) => {
+    const template = await certManager.saveUploadedTemplate(req.file, req.admin, req);
+    res.status(201).json({ template });
+  })
+);
+
+router.put(
+  '/certificates-manager/template/config',
+  asyncHandler(async (req, res) => {
+    const fields = sch.certificateTemplateFieldsSchema.parse(req.body.fields || req.body);
+    const template = await certManager.updateTemplateFields(fields, req.admin, req);
+    res.json({ template });
+  })
+);
+
+router.delete(
+  '/certificates-manager/template',
+  asyncHandler(async (req, res) => {
+    const result = await certManager.removeActiveTemplate(req.admin, req);
+    res.json(result);
+  })
+);
+
+router.get(
+  '/certificates-manager/recipients',
+  asyncHandler(async (req, res) => {
+    const { level = '', eventId = '', search = '', eligibilityMode = 'approved_eligible', deliveryFilter = '' } = req.query;
+    const data = await certManager.getRecipientOverview({ level, eventId, search, eligibilityMode, deliveryFilter });
+    res.json(data);
+  })
+);
+
+router.post(
+  '/certificates-manager/preview-sample',
+  asyncHandler(async (req, res) => {
+    const registrationId = req.body?.registrationId ? sch.objectId.parse(req.body.registrationId) : undefined;
+    const sampleData = !registrationId ? req.body?.sampleData : undefined;
+    const { pdfBuffer, filename } = await certManager.generateSamplePdf({ registrationId, sampleData });
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `${disposition}; filename="${filename}"`,
+      'Content-Length': pdfBuffer.length,
+      'Cache-Control': 'private, no-store',
+    });
+    res.send(pdfBuffer);
+  })
+);
+
+router.post(
+  '/certificates-manager/test-email',
+  asyncHandler(async (req, res) => {
+    const data = sch.certificateTestEmailSchema.parse(req.body);
+    const result = await certManager.sendTestCertificateEmail(data, req.admin, req);
+    res.json(result);
+  })
+);
+
+router.post(
+  '/certificates-manager/distribute',
+  asyncHandler(async (req, res) => {
+    const options = sch.certificateDistributeSchema.parse(req.body || {});
+    const result = await certManager.startBulkDistribution(options, req.admin, req);
+    res.status(202).json(result);
+  })
+);
+
+router.post(
+  '/certificates-manager/retry-failed',
+  asyncHandler(async (req, res) => {
+    const campaignId = req.body?.campaignId ? sch.objectId.parse(req.body.campaignId) : undefined;
+    const result = await certManager.retryFailedDistributions({ campaignId }, req.admin, req);
+    res.status(202).json(result);
+  })
+);
+
+router.get(
+  '/certificates-manager/history',
+  asyncHandler(async (req, res) => {
+    const { status = 'all', search = '', eventId = '', page = 1, limit = 50 } = req.query;
+    const data = await certManager.listDistributionHistory({ status, search, eventId, page, limit });
+    res.json(data);
+  })
+);
+
+router.get(
+  '/certificates-manager/history/export',
+  asyncHandler(async (req, res) => {
+    const { status = 'all', search = '', eventId = '' } = req.query;
+    const csv = await certManager.exportDistributionHistoryCsv({ status, search, eventId });
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="MindMerge2K27-Certificate-Distribution-History.csv"',
+      'Content-Length': csv.length,
+      'Cache-Control': 'private, no-store',
+    });
+    res.send(csv);
+  })
+);
+
+router.get(
+  '/certificates-manager/history/:id/download',
+  asyncHandler(async (req, res) => {
+    sch.objectId.parse(req.params.id);
+    const { pdfBuffer, filename } = await certManager.getDistributionDownloadPdf(req.params.id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': pdfBuffer.length,
+      'Cache-Control': 'private, no-store',
+    });
+    res.send(pdfBuffer);
+  })
+);
+
+router.post(
+  '/certificates-manager/history/:id/resend',
+  asyncHandler(async (req, res) => {
+    sch.objectId.parse(req.params.id);
+    const confirmResend = Boolean(req.body?.confirmResend);
+    const result = await certManager.resendSingleDistribution(req.params.id, { confirmResend }, req.admin, req);
+    res.json(result);
   })
 );
 

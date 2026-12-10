@@ -15,5 +15,16 @@ const newCertificateId = () => `MM27-CERT-${randomCode(10)}`;
 const newPaymentId = () => `PAY-${randomCode(8)}`;
 const newReceiptNumber = () => `MM27-RCP-${randomCode(8)}`;
 const newAdminId = () => `ADM-${randomCode(6)}`;
+const newCampaignId = () => `CAMP-${randomCode(6)}`;
+const newDistributionId = () => `DIST-${randomCode(8)}`;
 
-module.exports = { randomCode, newRegistrationId, newCertificateId, newPaymentId, newReceiptNumber, newAdminId };
+module.exports = {
+  randomCode,
+  newRegistrationId,
+  newCertificateId,
+  newPaymentId,
+  newReceiptNumber,
+  newAdminId,
+  newCampaignId,
+  newDistributionId,
+};

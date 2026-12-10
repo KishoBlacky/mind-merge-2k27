@@ -225,8 +225,33 @@ async function fetchCloudScreenshotBuffer(screenshot) {
   return Buffer.from(arrayBuf);
 }
 
+const MAX_CERTIFICATE_PDF_BYTES = 8 * 1024 * 1024;
+
+const uploadCertificateTemplateMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_CERTIFICATE_PDF_BYTES,
+    files: 1,
+  },
+  fileFilter(req, file, cb) {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
+    const isPdfMime = mime === 'application/pdf' || mime === 'application/x-pdf';
+    if (ext !== '.pdf' || !isPdfMime) {
+      return cb(
+        new AppError(400, 'Invalid file type. Only PDF certificate files (.pdf) are allowed.', {
+          errors: { certificate: 'Only PDF files are accepted.' },
+        })
+      );
+    }
+    cb(null, true);
+  },
+}).single('certificatePdf');
+
 module.exports = {
   uploadScreenshotMiddleware,
+  uploadCertificateTemplateMiddleware,
+  MAX_CERTIFICATE_PDF_BYTES,
   saveScreenshotFile,
   removeScreenshotFile,
   resolveScreenshotPath,

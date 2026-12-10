@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { admin } from '../../lib/api';
 import { LogoMark } from '../../components/Logo';
+import { AdminBackdrop } from './adminTheme';
 
 export default function ResetPassword() {
   const [params] = useSearchParams();
@@ -41,66 +42,69 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-auto bg-gradient-to-br from-royal to-grape p-4">
-      <form onSubmit={submit} noValidate className="w-full max-w-md rounded-2xl bg-white p-7 text-slate-900 shadow-2xl">
-        <div className="flex items-center gap-2 font-extrabold text-royal">
-          <LogoMark size={30} /> Mind Merge 2K27
-        </div>
-        <h1 className="mt-4 text-2xl font-bold">Reset admin password</h1>
-        <p className="mt-1 text-sm text-slate-500">Set a strong new password for your administrator account.</p>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-auto bg-midnight p-4 text-white">
+      <AdminBackdrop />
+      <form onSubmit={submit} noValidate className="relative z-10 w-full max-w-md rounded-3xl bg-gradient-to-br from-cyan/35 via-electric/25 to-neon/35 p-[1px] shadow-2xl">
+        <div className="rounded-[23px] bg-[#0B1024]/92 p-7 backdrop-blur-2xl sm:p-8">
+          <div className="flex items-center gap-2.5 font-display text-sm font-extrabold text-white">
+            <LogoMark size={28} /> MIND MERGE <span className="text-vibrant">2K27</span>
+          </div>
+          <h1 className="mt-5 font-display text-2xl font-bold text-white">Reset admin password</h1>
+          <p className="mt-1 text-sm text-softwhite/75">Set a strong new password for your administrator account.</p>
 
-        {!params.get('token') && (
-          <>
-            <label htmlFor="reset-token" className="mt-4 block text-sm font-semibold">Reset Token</label>
+          {!params.get('token') && (
+            <>
+              <label htmlFor="reset-token" className="mt-5 block text-xs font-semibold uppercase tracking-wider text-softwhite/90">Reset Token</label>
+              <input
+                id="reset-token"
+                className="admin-field mt-1.5 font-mono text-xs"
+                placeholder="Paste token from reset link"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+              />
+            </>
+          )}
+
+          <label htmlFor="new-pw" className="mt-4 block text-xs font-semibold uppercase tracking-wider text-softwhite/90">New Password</label>
+          <div className="relative mt-1.5">
             <input
-              id="reset-token"
-              className="light-field mt-1 font-mono text-xs"
-              placeholder="Paste token from reset link"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
+              id="new-pw"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              className="admin-field !py-2.5 pr-16"
+              placeholder="At least 10 chars (A-Z, a-z, 0-9)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
             />
-          </>
-        )}
+            <button
+              type="button"
+              onClick={() => setShowPassword((s) => !s)}
+              className="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-cyan hover:underline"
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
 
-        <label htmlFor="new-pw" className="mt-4 block text-sm font-semibold">New Password</label>
-        <div className="relative mt-1">
+          <label htmlFor="confirm-pw" className="mt-4 block text-xs font-semibold uppercase tracking-wider text-softwhite/90">Confirm New Password</label>
           <input
-            id="new-pw"
+            id="confirm-pw"
             type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
-            className="light-field pr-16"
-            placeholder="At least 10 chars (A-Z, a-z, 0-9)"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
+            className="admin-field mt-1.5 !py-2.5"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
           />
-          <button
-            type="button"
-            onClick={() => setShowPassword((s) => !s)}
-            className="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-royal hover:underline"
-          >
-            {showPassword ? 'Hide' : 'Show'}
+
+          {error && <p role="alert" className="mt-4 rounded-xl border border-rose-500/40 bg-rose-950/60 p-3 text-sm font-medium text-rose-200">{error}</p>}
+          {done && <p role="status" className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-950/60 p-3 text-sm font-medium text-emerald-200">{done}</p>}
+
+          <button type="submit" disabled={busy || Boolean(done)} className="btn-primary mt-6 w-full py-3 text-sm uppercase tracking-wider">
+            {busy ? 'Resetting password…' : 'Reset password'}
           </button>
+          <Link to="/admin/login" className="mt-5 block text-center text-sm font-semibold text-cyan hover:underline">
+            ← Back to sign in
+          </Link>
         </div>
-
-        <label htmlFor="confirm-pw" className="mt-4 block text-sm font-semibold">Confirm New Password</label>
-        <input
-          id="confirm-pw"
-          type={showPassword ? 'text' : 'password'}
-          autoComplete="new-password"
-          className="light-field mt-1"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-        />
-
-        {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-700">{error}</p>}
-        {done && <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800">{done}</p>}
-
-        <button type="submit" disabled={busy || Boolean(done)} className="btn btn-dark mt-6 w-full">
-          {busy ? 'Resetting password…' : 'Reset password'}
-        </button>
-        <Link to="/admin/login" className="mt-4 block text-center text-sm font-semibold text-royal hover:underline">
-          ← Back to sign in
-        </Link>
       </form>
     </div>
   );

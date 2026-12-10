@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "dev": "node --watch-path=src src/server.js",
     "seed": "node src/scripts/seed.js",
     "create-admin": "node src/scripts/createAdmin.js",
     "reset-admin": "node src/scripts/resetAdminPassword.js",
@@ -31,6 +31,7 @@
     "morgan": "^1.10.0",
     "multer": "^2.0.1",
     "nodemailer": "^10.6.1",
+    "pdf-lib": "^1.17.1",
     "pdfkit": "^0.15.2",
     "zod": "^4.6.7"
   },

@@ -112,7 +112,6 @@ export default function CinematicIntro({ active = true }) {
   const [reducedMotion] = useState(() => prefersReducedMotion());
   const [visible, setVisible] = useState(() => (active && !completedThisPageLoad));
   const [soundEnabled, setSoundEnabled] = useState(() => readSoundEnabled());
-  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [isMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
   const audioRef = useRef(null);
@@ -212,14 +211,9 @@ export default function CinematicIntro({ active = true }) {
       .play()
       .then(() => {
         if (audioRef.current !== audio || closingRef.current) return false;
-        setAutoplayBlocked(false);
         return true;
       })
-      .catch(() => {
-        if (audioRef.current !== audio || closingRef.current) return false;
-        setAutoplayBlocked(true);
-        return false;
-      });
+      .catch(() => false);
   }, [ensureAudio, reducedMotion]);
 
   const dismiss = useCallback(() => {
@@ -236,7 +230,6 @@ export default function CinematicIntro({ active = true }) {
       writeSoundEnabled(next);
       setSoundEnabled(next);
       if (!next) {
-        setAutoplayBlocked(false);
         if (audioRef.current) {
           audioRef.current.pause();
         }
@@ -245,17 +238,6 @@ export default function CinematicIntro({ active = true }) {
       }
     },
     [soundEnabled, visible, playSynced]
-  );
-
-  const enableSoundFromPrompt = useCallback(
-    (e) => {
-      e.stopPropagation();
-      setAutoplayBlocked(false);
-      writeSoundEnabled(true);
-      setSoundEnabled(true);
-      playSynced();
-    },
-    [playSynced]
   );
 
   // Stop audio immediately if route leaves '/' and mark SPA navigation so internal back-nav does not replay
@@ -459,25 +441,6 @@ export default function CinematicIntro({ active = true }) {
               </svg>
             </button>
           </motion.div>
-
-          {/* Subtle Autoplay-Blocked Fallback Option */}
-          <AnimatePresence>
-            {!reducedMotion && autoplayBlocked && soundEnabled && (
-              <motion.button
-                type="button"
-                data-intro-control="true"
-                onClick={enableSoundFromPrompt}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
-                transition={{ duration: 0.3 }}
-                className="absolute bottom-7 z-20 inline-flex items-center gap-2 rounded-full border border-[#D6B36A]/45 bg-midnight/85 px-4 py-2 text-xs font-medium uppercase tracking-wider text-[#F2DCA8] shadow-[0_0_24px_rgba(214,179,106,0.24)] backdrop-blur-md transition hover:border-[#F2DCA8]/80 hover:bg-[#D6B36A]/15 hover:text-white"
-              >
-                <SoundIcon enabled />
-                <span>Enable Sound</span>
-              </motion.button>
-            )}
-          </AnimatePresence>
 
           {/* Center Stage Lockup */}
           <div className="relative z-10 flex max-w-xl flex-col items-center">

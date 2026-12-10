@@ -205,6 +205,41 @@ const paymentListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+const certificateFieldConfigSchema = z.object({
+  xPct: z.coerce.number().min(0).max(98),
+  yPct: z.coerce.number().min(2).max(98),
+  maxWidthPct: z.coerce.number().min(5).max(98),
+  fontSize: z.coerce.number().min(8).max(72),
+  minFontSize: z.coerce.number().min(6).max(36).default(9),
+  fontFamily: z.enum(['timesBold', 'times', 'helveticaBold', 'helvetica', 'courierBold']).default('timesBold'),
+  align: z.enum(['left', 'center', 'right']).default('center'),
+  color: z.string().trim().regex(/^#[0-9a-f]{6}$/i, 'Use a valid hex color (#RRGGBB).').default('#111827'),
+  uppercase: z.boolean().default(false),
+});
+
+const certificateTemplateFieldsSchema = z.object({
+  studentName: certificateFieldConfigSchema,
+  college: certificateFieldConfigSchema,
+  eventName: certificateFieldConfigSchema,
+});
+
+const certificateDistributeSchema = z.object({
+  level: z.enum(['', 'UG', 'PG']).optional().default(''),
+  eventId: z.string().trim().max(40).optional().default(''),
+  search: z.string().trim().max(80).optional().default(''),
+  eligibilityMode: z.enum(['approved_eligible', 'completed_only']).optional().default('approved_eligible'),
+  batchSize: z.coerce.number().int().min(1).max(100).optional(),
+  batchDelayMs: z.coerce.number().int().min(0).max(300000).optional(),
+  itemDelayMs: z.coerce.number().int().min(0).max(30000).optional(),
+  dailyLimit: z.coerce.number().int().min(1).max(50000).optional(),
+  hourlyLimit: z.coerce.number().int().min(1).max(10000).optional(),
+});
+
+const certificateTestEmailSchema = z.object({
+  toEmail: z.string().trim().toLowerCase().email('Enter a valid test email address.'),
+  registrationId: objectId.optional(),
+});
+
 module.exports = {
   objectId,
   registerSchema,
@@ -222,4 +257,8 @@ module.exports = {
   eventSchema,
   listQuerySchema,
   paymentListQuerySchema,
+  certificateFieldConfigSchema,
+  certificateTemplateFieldsSchema,
+  certificateDistributeSchema,
+  certificateTestEmailSchema,
 };

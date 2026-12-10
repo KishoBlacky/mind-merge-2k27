@@ -244,7 +244,7 @@ export default function PaymentAppPicker({
             {unavailableApp.name} is unavailable or could not be opened on this device/browser.
           </p>
           <p className="text-amber-100/85">
-            Choose another installed payment app above, scan the dynamic UPI QR code below, or open the standard UPI app chooser.
+            Choose another installed payment app above or open the standard UPI app chooser.
           </p>
           {standardUpiUri && (
             <div className="flex flex-wrap gap-2">

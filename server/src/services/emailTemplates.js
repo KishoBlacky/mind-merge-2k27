@@ -280,6 +280,57 @@ function adminPasswordResetEmail({ admin, resetUrl, expiresMinutes = 15 }) {
   };
 }
 
+function personalizedCertificateEmail({ studentName, college, eventName }) {
+  const safeName = studentName || 'Participant';
+  const bodyHtml = `
+    <p style="margin:0 0 12px 0;">Dear ${h(safeName)},</p>
+    <p style="margin:0 0 12px 0;font-size:18px;color:#047857;"><strong>Congratulations!</strong></p>
+    <p style="margin:0 0 12px 0;">Thank you for being part of Mind Merge 2K27 – National Level Talent Fest.</p>
+    <p style="margin:0 0 12px 0;">We are delighted to share your personalized participation certificate.</p>
+    <p style="margin:0 0 14px 0;">Your certificate includes your name, college name and event name.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.soft};border-radius:10px;margin:16px 0;border:1px solid ${C.line};">
+      <tr><td style="padding:14px 18px;font-size:14px;line-height:1.8;">
+        <div style="font-size:12px;font-weight:700;letter-spacing:.08em;color:${C.blue};margin-bottom:4px;">CERTIFICATE DETAILS</div>
+        <strong>Participant Name:</strong> ${h(safeName)}<br>
+        ${college ? `<strong>College Name:</strong> ${h(college)}<br>` : ''}
+        ${eventName ? `<strong>Event Name:</strong> ${h(eventName)}` : ''}
+      </td></tr>
+    </table>
+    <p style="margin:0 0 12px 0;">Please find your certificate attached to this email.</p>
+    <p style="margin:0 0 12px 0;">Thank you for your participation and contribution towards making this event successful.</p>
+    <p style="margin:0 0 12px 0;">Best Regards,<br><strong>Mind Merge 2K27 Organizing Team</strong><br>Nandha Business School</p>`;
+
+  const text = [
+    `Dear ${safeName},`,
+    '',
+    'Congratulations!',
+    '',
+    'Thank you for being part of Mind Merge 2K27 – National Level Talent Fest.',
+    '',
+    'We are delighted to share your personalized participation certificate.',
+    '',
+    'Your certificate includes your name, college name and event name.',
+    '',
+    'Please find your certificate attached to this email.',
+    '',
+    'Thank you for your participation and contribution towards making this event successful.',
+    '',
+    'Best Regards,',
+    'Mind Merge 2K27 Organizing Team',
+    'Nandha Business School',
+  ].join('\n');
+
+  return {
+    subject: 'Your Mind Merge 2K27 Participation Certificate',
+    html: layout({
+      preheader: 'Your personalized Mind Merge 2K27 Participation Certificate is attached.',
+      title: 'Your Mind Merge 2K27 Participation Certificate',
+      bodyHtml,
+    }),
+    text,
+  };
+}
+
 module.exports = {
   paymentApprovedEmail,
   paymentRejectedEmail,
@@ -287,4 +338,5 @@ module.exports = {
   adminManualReviewAlert,
   adminPasswordResetEmail,
   certificateEmail,
+  personalizedCertificateEmail,
 };

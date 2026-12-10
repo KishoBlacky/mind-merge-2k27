@@ -119,6 +119,48 @@ export const admin = {
   },
   issueCertificate: (regId) => request(`/admin/registrations/${regId}/certificate`, { method: 'POST', admin: true }),
   resendCertificate: (certId) => request(`/admin/certificates/${certId}/resend`, { method: 'POST', admin: true }),
+  certStatus: () => request('/admin/certificates-manager/status', { admin: true }),
+  uploadCertTemplate: (file) => {
+    const fd = new FormData();
+    fd.append('certificatePdf', file);
+    return request('/admin/certificates-manager/template/upload', { method: 'POST', body: fd, admin: true });
+  },
+  updateCertConfig: (fields) =>
+    request('/admin/certificates-manager/template/config', { method: 'PUT', body: { fields }, admin: true }),
+  removeCertTemplate: () => request('/admin/certificates-manager/template', { method: 'DELETE', admin: true }),
+  fetchCertTemplateBlob: async () => {
+    const { blob } = await request('/admin/certificates-manager/template/pdf', { admin: true, blob: true });
+    return blob;
+  },
+  certRecipients: (params) => request(`/admin/certificates-manager/recipients${qs(params)}`, { admin: true }),
+  fetchSampleCertBlob: async (body) => {
+    const { blob } = await request('/admin/certificates-manager/preview-sample', { method: 'POST', body, admin: true, blob: true });
+    return blob;
+  },
+  downloadSampleCert: async (body) => {
+    const { blob, filename } = await request('/admin/certificates-manager/preview-sample?download=1', {
+      method: 'POST',
+      body,
+      admin: true,
+      blob: true,
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  sendCertTestEmail: (body) => request('/admin/certificates-manager/test-email', { method: 'POST', body, admin: true }),
+  startCertDistribution: (body) => request('/admin/certificates-manager/distribute', { method: 'POST', body, admin: true }),
+  retryFailedCerts: (body) => request('/admin/certificates-manager/retry-failed', { method: 'POST', body: body || {}, admin: true }),
+  certHistory: (params) => request(`/admin/certificates-manager/history${qs(params)}`, { admin: true }),
+  resendSingleCertDistribution: (id) =>
+    request(`/admin/certificates-manager/history/${id}/resend`, { method: 'POST', body: { confirmResend: true }, admin: true }),
+  downloadCertDistributionPdf: (id) => admin.download(`/admin/certificates-manager/history/${id}/download`),
+  exportCertHistoryCsv: (params) => admin.download('/admin/certificates-manager/history/export', params),
   events: () => request('/admin/events', { admin: true }),
   createEvent: (body) => request('/admin/events', { method: 'POST', body, admin: true }),
   updateEvent: (id, body) => request(`/admin/events/${id}`, { method: 'PUT', body, admin: true }),
